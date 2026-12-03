@@ -3,7 +3,9 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 export const FLEX_ORIGIN = 'https://flex.smartofood.ru';
-export const LAB_MCP = `${FLEX_ORIGIN}/mcp?tools=lab`;
+// Flex's consent page expects the base resource. The scope asks for Lab and the transport uses its restricted view.
+const FLEX_MCP_RESOURCE = `${FLEX_ORIGIN}/mcp`;
+export const LAB_MCP = `${FLEX_MCP_RESOURCE}?tools=lab`;
 
 export class LabLoginRequired extends Error {}
 
@@ -79,7 +81,7 @@ export async function connectLab(open: (url: string) => Promise<void>, cancel: A
     if (typeof clientId !== 'string' || clientId.length === 0) throw new Error('Lab returned no OAuth client');
     const authorize = new URL('/oauth/authorize', FLEX_ORIGIN);
     authorize.search = new URLSearchParams({
-      response_type: 'code', client_id: clientId, redirect_uri: callback, resource: LAB_MCP, scope: 'lab',
+      response_type: 'code', client_id: clientId, redirect_uri: callback, resource: FLEX_MCP_RESOURCE, scope: 'lab',
       code_challenge_method: 'S256', code_challenge: challenge, state,
     }).toString();
     signal.throwIfAborted();
@@ -87,7 +89,7 @@ export async function connectLab(open: (url: string) => Promise<void>, cancel: A
     const code = await result;
     signal.throwIfAborted();
     return await token(clientId, {
-      grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: callback, resource: LAB_MCP,
+      grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: callback, resource: FLEX_MCP_RESOURCE,
     });
   } finally {
     signal.removeEventListener('abort', abort);
