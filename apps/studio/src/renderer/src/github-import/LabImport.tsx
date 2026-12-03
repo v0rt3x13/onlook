@@ -17,6 +17,8 @@ const errors = {
   unavailable: () => t('lab.error.unavailable'),
   importFailed: () => t('lab.error.importFailed'),
   versionMissing: () => t('lab.error.versionMissing'),
+  libraryUnavailable: () => t('lab.error.libraryUnavailable'),
+  projectDataUnavailable: () => t('lab.error.projectDataUnavailable'),
 };
 
 export function LabImport({ onClose, onOpen, onConnectionChange }: {
@@ -106,7 +108,9 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
   async function importSource(source: LabSource): Promise<void> {
     setBusy('import');
     setMessage('');
-    const response = await request({ kind: 'import', projectId, scope, source, demo, ...(version.trim() ? { version: version.trim() } : {}) });
+    const response = await request(scope === 'public'
+      ? { kind: 'import', projectId, scope, source, demo, ...(version.trim() ? { version: version.trim() } : {}) }
+      : { kind: 'import', projectId, scope, source });
     if (response.kind === 'workspace') onOpen?.(response.path);
     if (response.kind === 'error') setMessage(errors[response.code]());
     setBusy(undefined);
@@ -130,7 +134,9 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
       {canImport && accounts && accounts.length > 0 && <>
         <fieldset disabled={busy !== undefined} className="lab-fields">
           <label>{t('lab.project')}<select value={projectId} disabled={loading} onChange={(event) => setProjectId(Number(event.target.value))}>
-            {accounts.map((project) => <option key={project.projectId} value={project.projectId}>{project.name || project.projectId}</option>)}
+            {accounts.map((project) => <option key={project.projectId} value={project.projectId}>
+              {project.name ? `${project.name} (${project.projectId})` : project.projectId}
+            </option>)}
           </select></label>
           <label>{t('lab.catalog')}<select value={scope} disabled={loading} onChange={(event) => setScope(event.target.value as LabScope)}>
             <option value="mine">{t('lab.mine')}</option><option value="public">{t('lab.public')}</option>
@@ -138,9 +144,9 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
           <label>{t('lab.source')}<select value={kind} disabled={loading} onChange={(event) => setKind(event.target.value as LabKind)}>
             <option value="template">{t('lab.templates')}</option><option value="widget">{t('lab.blocks')}</option>
           </select></label>
-          <label>{t('lab.demo')}<select value={demo} onChange={(event) => setDemo(event.target.value as LabDemo)}>
+          {scope === 'public' && <label>{t('lab.demo')}<select value={demo} onChange={(event) => setDemo(event.target.value as LabDemo)}>
             <option value="cafe">{t('lab.cafe')}</option><option value="restaurant">{t('lab.restaurant')}</option>
-          </select></label>
+          </select></label>}
         </fieldset>
         <form className="lab-search" onSubmit={(event) => { event.preventDefault(); setApplied(query); }}>
           <input type="search" aria-label={t('lab.search')} placeholder={t('lab.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -153,8 +159,8 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
             disabled={busy !== undefined} onClick={() => { setSelected(source); setVersion(''); }}>{source.name}</button>)}
           {page.next !== undefined && <Button label={t('lab.more')} isDisabled={loading || busy !== undefined} onClick={() => { void nextPage(page.next!); }} />}
         </div>
-        {selected?.latestRelease && <label className="lab-version">{t('lab.version')}
-          <input value={version} placeholder={scope === 'public' ? selected.latestRelease.version : t('lab.latestSource')}
+        {scope === 'public' && selected?.latestRelease && <label className="lab-version">{t('lab.version')}
+          <input value={version} placeholder={selected.latestRelease.version}
             disabled={busy !== undefined} maxLength={100} onChange={(event) => setVersion(event.target.value)} />
         </label>}
         {!previewInstalled && <p>{t('lab.error.previewMissing')}</p>}

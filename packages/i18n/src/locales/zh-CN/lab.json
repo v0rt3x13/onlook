@@ -8,7 +8,6 @@
   "lab.connectDescription": "登录 Flex，授权 Onlook 访问你的 Lab 项目。",
   "lab.connected": "已连接 Smartofood Lab。",
   "lab.version": "发布版本",
-  "lab.latestSource": "当前源代码",
   "lab.error.versionMissing": "Lab 未找到该发布版本。",
   "lab.loading": "正在加载 Lab…",
   "lab.waiting": "请在浏览器中完成登录，然后返回 Onlook。",
@@ -37,5 +36,14 @@
   "lab.error.unsupported": "此源需要当前版本不支持的 Lab 库或预览协议。",
   "lab.error.previewMissing": "此版本缺少 Lab 预览资源。",
   "lab.error.unavailable": "无法连接 Smartofood Lab。请重试。",
-  "lab.error.importFailed": "无法创建本地工作区。"
+  "lab.error.importFailed": "无法创建本地工作区。",
+  "lab.error.libraryUnavailable": "Lab 无法提供此源代码依赖的库版本。",
+  "lab.error.projectDataUnavailable": "Lab 未返回用于预览此项目数据的店面站点。",
+  "lab.draft.save": "保存到 Lab",
+  "lab.draft.saving": "正在保存到 Lab…",
+  "lab.draft.saved": "草稿已保存到 Lab。",
+  "lab.draft.unchanged": "没有需要保存的更改。",
+  "lab.error.conflict": "Lab 中有更新的草稿。请重新打开并合并更改。",
+  "lab.error.libraryChanged": "这些更改涉及共享库文件。请在 Lab 中解除库关联，或编辑库的源代码。",
+  "lab.error.saveFailed": "无法保存到 Lab。更改仍保留在 Onlook 中。"
 }

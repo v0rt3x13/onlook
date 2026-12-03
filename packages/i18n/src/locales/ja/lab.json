@@ -8,7 +8,6 @@
   "lab.connectDescription": "Flex にログインし、Onlook に Lab プロジェクトへのアクセスを許可します。",
   "lab.connected": "Smartofood Lab に接続しました。",
   "lab.version": "リリースバージョン",
-  "lab.latestSource": "現在のソース",
   "lab.error.versionMissing": "指定されたリリースが見つかりません。",
   "lab.loading": "Lab を読み込み中…",
   "lab.waiting": "ブラウザーでログインを完了し、Onlook に戻ってください。",
@@ -37,5 +36,14 @@
   "lab.error.unsupported": "このソースには、このビルドで未対応の Lab ライブラリまたはプレビュー仕様が必要です。",
   "lab.error.previewMissing": "このビルドには Lab のプレビューリソースがありません。",
   "lab.error.unavailable": "Smartofood Lab に接続できません。もう一度お試しください。",
-  "lab.error.importFailed": "ローカルワークスペースを作成できませんでした。"
+  "lab.error.importFailed": "ローカルワークスペースを作成できませんでした。",
+  "lab.error.libraryUnavailable": "このソースで使用しているライブラリの版を Lab から取得できませんでした。",
+  "lab.error.projectDataUnavailable": "このプロジェクトのプレビューに使うストアフロントを Lab から取得できませんでした。",
+  "lab.draft.save": "Lab に保存",
+  "lab.draft.saving": "Lab に保存中…",
+  "lab.draft.saved": "下書きを Lab に保存しました。",
+  "lab.draft.unchanged": "保存する変更はありません。",
+  "lab.error.conflict": "Lab に新しい下書きがあります。開き直して変更を統合してください。",
+  "lab.error.libraryChanged": "共有ライブラリのファイルが変更されています。Lab でライブラリの連携を解除するか、ライブラリのソースを編集してください。",
+  "lab.error.saveFailed": "Lab に保存できませんでした。変更は Onlook に残っています。"
 }

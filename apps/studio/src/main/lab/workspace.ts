@@ -87,7 +87,7 @@ export function labProjectSetup(imports: string, sourcePath: string): ProjectSet
   };
 }
 
-function sourcePath(path: string): string {
+export function labSourcePath(path: string): string {
   const parts = path.split('/');
   if (parts.some((part) => !part || part === '.' || part === '..' || /[<>:"\\|?*\x00-\x1f]|[ .]$/.test(part)
     || /^(?:(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:\.|$)|\.git(?:$|attributes$|modules$)|\.env(?:$|\.))/i.test(part))) {
@@ -99,14 +99,14 @@ function sourcePath(path: string): string {
 function manifest(project: LabProjectFiles, kind: LabKind): Manifest {
   const value = sourceManifest(project);
   if (typeof value.entry !== 'string' || (kind === 'widget' && typeof value.slot !== 'string')) throw new LabUnsupported();
-  return { entry: sourcePath(value.entry), styles: (value.styles ?? []).map(sourcePath), slot: value.slot, sdkRange: value.sdkRange };
+  return { entry: labSourcePath(value.entry), styles: (value.styles ?? []).map(labSourcePath), slot: value.slot, sdkRange: value.sdkRange };
 }
 
 async function writeTree(destination: string, files: Record<string, string>): Promise<void> {
   const written = new Set<string>();
   for (const [encodedPath, content] of Object.entries(files)) {
     const binary = encodedPath.endsWith('.base64');
-    const name = sourcePath(binary ? encodedPath.slice(0, -7) : encodedPath);
+    const name = labSourcePath(binary ? encodedPath.slice(0, -7) : encodedPath);
     if (written.has(name.toLowerCase())) throw new LabUnsupported();
     written.add(name.toLowerCase());
     const file = join(destination, name);
@@ -118,7 +118,42 @@ async function writeTree(destination: string, files: Record<string, string>): Pr
 const VITE = `import {defineConfig} from 'vite';
 import {posix} from 'node:path';
 import {demoData} from './.lab-preview/demo.mjs';
-import {preset} from './.lab-preview/config.js';
+import {preset, projectOrigin} from './.lab-preview/config.js';
+
+const publicReads = new Set([
+  '/banners', '/combos', '/combos/details', '/feed', '/location', '/menu', '/nav', '/offers',
+  '/pages', '/places-with-cities', '/products', '/products/details', '/settings',
+]);
+
+function json(response, status, data) {
+  response.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
+  response.end(JSON.stringify(data));
+}
+
+async function projectData(request, response) {
+  const url = new URL(request.url, 'http://preview.invalid');
+  const route = url.pathname.slice('/api/client/v1'.length);
+  if (route === '/cart') return json(response, 200, null);
+  if (route === '/cart/suggestions') return json(response, 200, {version: 2, items: []});
+  if (route === '/popups/unseen') return json(response, 200, {unseen: null});
+  if (!publicReads.has(route)) return json(response, 404, {error: 'NotAvailableInPreview'});
+  const source = new URL(projectOrigin);
+  source.pathname = url.pathname;
+  source.search = url.search;
+  try {
+    const result = await fetch(source, {
+      method: request.method, redirect: 'error', signal: AbortSignal.timeout(10_000),
+      headers: {Accept: 'application/json'},
+    });
+    const type = result.headers.get('content-type');
+    if (!type?.startsWith('application/json')) return json(response, 502, {error: 'ProjectDataUnavailable'});
+    const body = Buffer.from(await result.arrayBuffer());
+    response.writeHead(result.status, {'Content-Type': type, 'Cache-Control': 'no-store'});
+    response.end(body);
+  } catch {
+    json(response, 502, {error: 'ProjectDataUnavailable'});
+  }
+}
 
 export default defineConfig({
   esbuild: {jsx: 'automatic'},
@@ -137,6 +172,10 @@ export default defineConfig({
         if (!request.url?.startsWith('/api/client/v1/')) return next();
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           response.writeHead(405, {Allow: 'GET, HEAD'}).end();
+          return;
+        }
+        if (projectOrigin) {
+          void projectData(request, response);
           return;
         }
         const {status, contentType, body} = demoData(request.url, preset);
@@ -177,10 +216,12 @@ createRoot(document.querySelector('#root')).render(h(PageBoundary, {runtime},
   ].join('\n');
 }
 
+export type LabPreviewData = { demo: LabDemo; projectOrigin?: never } | { projectOrigin: string; demo?: never };
+
 export async function makeLabWorkspace(options: {
-  parent: string; resources: string; project: LabProjectFiles; demo: LabDemo; host?: LabProjectFiles;
-}): Promise<string> {
-  const { parent, resources, project, demo, host } = options;
+  parent: string; resources: string; project: LabProjectFiles; host?: LabProjectFiles;
+} & LabPreviewData): Promise<string> {
+  const { parent, resources, project, demo, projectOrigin, host } = options;
   if (!hasLabPreview(resources)) throw new LabPreviewMissing();
   const template = manifest(host ?? project, 'template');
   const block = host && manifest(project, 'widget');
@@ -204,7 +245,8 @@ export async function makeLabWorkspace(options: {
     await Promise.all([
       writeFile(join(path, 'index.html'), '<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Smartofood Lab</title><div id="root"></div><script type="module" src="/.lab-preview/main.js"></script></html>\n'),
       writeFile(join(path, '.lab-preview', 'main.js'), entry(template, block, theme), { flag: 'wx' }),
-      writeFile(join(path, '.lab-preview', 'config.js'), `export const preset = ${JSON.stringify(demo)};\n`, { flag: 'wx' }),
+      writeFile(join(path, '.lab-preview', 'config.js'),
+        `export const preset = ${JSON.stringify(demo ?? null)};\nexport const projectOrigin = ${JSON.stringify(projectOrigin ?? null)};\n`, { flag: 'wx' }),
       writeFile(join(path, 'vite.config.mjs'), VITE),
       writeFile(join(path, '.gitignore'), 'node_modules/\ndist/\n'),
       writeFile(join(path, 'package.json'), JSON.stringify({
@@ -217,7 +259,7 @@ export async function makeLabWorkspace(options: {
     const config = [...worktreeGitConfig(path), 'init.templateDir=', 'commit.gpgSign=false', 'user.name=Smartofood Lab', 'user.email=lab@localhost'];
     const run = (cwd: string, args: string[]) => runGit(cwd, args, { config, timeoutMs: 30_000 });
     if (!(await initializeRepository(path, run)).ok) throw new Error('Could not initialize the Lab workspace');
-    for (const args of [['add', '--all'], ['commit', '-m', 'Import Smartofood Lab source']]) {
+    for (const args of [['config', '--local', 'core.autocrlf', 'false'], ['add', '--all'], ['commit', '-m', 'Import Smartofood Lab source']]) {
       if (!(await run(path, args)).ok) throw new Error('Could not initialize the Lab workspace');
     }
     return path;

@@ -18,6 +18,7 @@ import { SECTION_FLOOR, pagesSectionBox } from './pageSplit.js';
 import { HAIRLINE, SURFACE } from '../panels/rowGeometry.js';
 import { LEFT_PANEL_HEADER } from '../panels/headerGeometry.js';
 import { studio } from '../bridge.js';
+import { LabDraft } from './LabDraft.js';
 
 /**
  * The left panel — the project title, the Pages section and the Designs list.
@@ -122,6 +123,11 @@ function ProjectTitle(): React.JSX.Element {
       )}
     </VStack>
   );
+}
+
+function ProjectLabDraft(): React.JSX.Element | null {
+  const path = useWorkspaceStore((state) => state.workspace?.workspacePath);
+  return path ? <LabDraft key={path} /> : null;
 }
 
 const SPLIT_SAVE_DEBOUNCE_MS = 300;
@@ -290,6 +296,7 @@ export function Sidebar(): React.JSX.Element {
       }}
     >
       <ProjectTitle />
+      <ProjectLabDraft />
       <SidebarSections />
       <SidebarFoot />
     </VStack>

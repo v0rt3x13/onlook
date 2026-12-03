@@ -80,7 +80,7 @@ test('the repository choice opens a modal and focus moves in once preparation en
   expect(document.activeElement).toBe(connect);
 });
 
-test('a Lab template opens the selected release and demo in the normal workspace flow', async () => {
+test('a project template opens its current Lab draft and uses its project data', async () => {
   const source: LabSource = {
     id: 'tpl-ee3f3810-b1ee-4484-9ce2-aea8f1acdb46', name: 'Standard Storefront',
     kind: 'template', ownerProjectId: 100012, latestRelease: { version: '1.0.25' },
@@ -102,19 +102,10 @@ test('a Lab template opens the selected release and demo in the normal workspace
   const lab = document.querySelector('[data-testid="lab-import-dialog"]')!;
   const button = (label: string): HTMLButtonElement => [...lab.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
   await act(async () => { button(source.name).click(); });
-  await act(async () => {
-    const demo = [...lab.querySelectorAll('select')].find((item) => item.value === 'cafe')!;
-    demo.value = 'restaurant';
-    demo.dispatchEvent(new Event('change', { bubbles: true }));
-    const field = lab.querySelector<HTMLInputElement>('input[placeholder="Current source"]')!;
-    field.focus();
-    field.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1.0.24');
-    field.dispatchEvent(new Event('input', { bubbles: true }));
-    field.dispatchEvent(new KeyboardEvent('keyup', { key: '4', bubbles: true }));
-  });
+  expect([...lab.querySelectorAll('select')].some((item) => item.value === 'cafe')).toBe(false);
+  expect(lab.querySelector('input[placeholder="1.0.25"]')).toBeNull();
   await act(async () => { button(t('lab.open')).click(); });
-  expect(imported).toHaveBeenCalledWith({ kind: 'import', projectId: 100012, scope: 'mine', source, demo: 'restaurant', version: '1.0.24' });
+  expect(imported).toHaveBeenCalledWith({ kind: 'import', projectId: 100012, scope: 'mine', source });
   expect(opened).toHaveBeenCalledWith('/lab/storefront-standard', false);
 });
 

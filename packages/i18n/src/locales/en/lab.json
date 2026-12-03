@@ -8,7 +8,6 @@
   "lab.connectDescription": "Sign in to Flex to give Onlook access to your Lab projects.",
   "lab.connected": "Smartofood Lab is connected.",
   "lab.version": "Release version",
-  "lab.latestSource": "Current source",
   "lab.error.versionMissing": "Lab did not find that release.",
   "lab.loading": "Loading Lab…",
   "lab.waiting": "Finish signing in in your browser, then return to Onlook.",
@@ -37,5 +36,14 @@
   "lab.error.unsupported": "This source requires a Lab library or a preview contract this build does not support.",
   "lab.error.previewMissing": "Lab preview resources are missing from this build.",
   "lab.error.unavailable": "Could not reach Smartofood Lab. Try again.",
-  "lab.error.importFailed": "Could not create the local workspace."
+  "lab.error.importFailed": "Could not create the local workspace.",
+  "lab.error.libraryUnavailable": "Lab could not provide a library edition used by this source.",
+  "lab.error.projectDataUnavailable": "Lab did not return a storefront for this project's preview data.",
+  "lab.draft.save": "Save to Lab",
+  "lab.draft.saving": "Saving to Lab…",
+  "lab.draft.saved": "Draft saved to Lab.",
+  "lab.draft.unchanged": "No changes to save.",
+  "lab.error.conflict": "Lab has a newer draft. Open it again and merge your changes.",
+  "lab.error.libraryChanged": "This edit changes files from a shared library. Detach the library in Lab or edit the library source.",
+  "lab.error.saveFailed": "Could not save to Lab. Your edits are still in Onlook."
 }

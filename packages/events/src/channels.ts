@@ -170,6 +170,7 @@ export const CHANNELS = {
     appFlags: { name: 'app:flags', from: TAB, request: none, response: of<StudioFlags>(), tab: 'appFlags' },
     githubImport: { name: 'github:import', from: TAB, request: one<import('./github-import.js').GithubImportCommand>(), response: of<import('./github-import.js').GithubImportState>(), tab: 'githubImport' },
     labImport: { name: 'lab:import', from: TAB, request: one<import('./lab-import.js').LabImportCommand>(), response: of<import('./lab-import.js').LabImportResponse>(), tab: 'labImport' },
+    labDraft: { name: 'lab:draft', from: TAB, scope: 'project', request: one<import('./lab-import.js').LabDraftCommand>(), response: of<import('./lab-import.js').LabDraftResponse>(), tab: 'labDraft' },
     ptyEcho: { name: 'pty:echo', from: TAB, request: one<PtyEchoRequest>(), response: of<PtyEchoResult>(), tab: 'ptyEcho' },
     pickFolder: { name: 'folder:pick', from: TAB, request: one<PickFolderRequest>(), response: of<PickFolderResult>(), tab: 'pickFolder' },
     frameIdle: { name: 'frame:idle', from: TAB, request: one<FrameIdleRequest>(), response: of<FrameIdleResult>(), tab: 'frameIdle' },
