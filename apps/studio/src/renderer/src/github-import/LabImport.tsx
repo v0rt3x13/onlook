@@ -19,7 +19,8 @@ const errors = {
   versionMissing: () => t('lab.error.versionMissing'),
 };
 
-export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: string): void }): React.JSX.Element {
+export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: string): void }): React.JSX.Element {
+  const canImport = onOpen !== undefined;
   const [accounts, setAccounts] = useState<LabAccountProject[] | null>();
   const [previewInstalled, setPreviewInstalled] = useState(false);
   const [projectId, setProjectId] = useState(0);
@@ -57,7 +58,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: s
     setPage(empty);
     setSelected(undefined);
     setVersion('');
-    if (!projectId) return;
+    if (!canImport || !projectId) return;
     let active = true;
     setLoading(true);
     setMessage('');
@@ -68,7 +69,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: s
       if (response.kind === 'error') setMessage(errors[response.code]());
     });
     return () => { active = false; };
-  }, [projectId, scope, kind, applied]);
+  }, [canImport, projectId, scope, kind, applied]);
 
   async function connect(command: 'connect' | 'disconnect'): Promise<void> {
     setBusy(command);
@@ -90,7 +91,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: s
     setBusy('import');
     setMessage('');
     const response = await request({ kind: 'import', projectId, scope, source, demo, ...(version.trim() ? { version: version.trim() } : {}) });
-    if (response.kind === 'workspace') onOpen(response.path);
+    if (response.kind === 'workspace') onOpen?.(response.path);
     if (response.kind === 'error') setMessage(errors[response.code]());
     setBusy(undefined);
   }
@@ -106,9 +107,10 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: s
     <div className="lab-import">
       <h2 id="lab-import-title">Smartofood Lab</h2>
       {accounts === undefined && <p role="status">{t('lab.loading')}</p>}
-      {accounts === null && <p>{busy === 'connect' ? t('lab.waiting') : t('lab.description')}</p>}
+      {accounts === null && <p>{busy === 'connect' ? t('lab.waiting') : canImport ? t('lab.description') : t('lab.connectDescription')}</p>}
       {accounts?.length === 0 && <p>{t('lab.noAccounts')}</p>}
-      {accounts && accounts.length > 0 && <>
+      {!canImport && accounts && accounts.length > 0 && <p role="status">{t('lab.connected')}</p>}
+      {canImport && accounts && accounts.length > 0 && <>
         <fieldset disabled={busy !== undefined} className="lab-fields">
           <label>{t('lab.project')}<select value={projectId} disabled={loading} onChange={(event) => setProjectId(Number(event.target.value))}>
             {accounts.map((project) => <option key={project.projectId} value={project.projectId}>{project.name || project.projectId}</option>)}
@@ -145,7 +147,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen(path: s
         <Button label={t('lab.close')} isDisabled={busy === 'import'} onClick={close} />
         {accounts && <Button label={t('lab.disconnect')} isDisabled={busy !== undefined} onClick={() => { void connect('disconnect'); }} />}
         {accounts === null && <Button variant="primary" label={t('lab.connect')} isDisabled={busy !== undefined} onClick={() => { void connect('connect'); }} />}
-        {accounts && accounts.length > 0 && <Button variant="primary" label={busy === 'import' ? t('lab.importing') : t('lab.open')}
+        {canImport && accounts && accounts.length > 0 && <Button variant="primary" label={busy === 'import' ? t('lab.importing') : t('lab.open')}
           isDisabled={!selected || !previewInstalled || loading || busy !== undefined}
           onClick={() => { if (selected) void importSource(selected); }} />}
       </div>

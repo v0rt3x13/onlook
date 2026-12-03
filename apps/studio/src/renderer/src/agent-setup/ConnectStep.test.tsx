@@ -2,7 +2,8 @@ import '../testing/dom.js';
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { CLAUDE_LOGIN_COMMAND, type HarnessId } from '@studio/events';
+import { CLAUDE_LOGIN_COMMAND, type HarnessId, type LabImportCommand } from '@studio/events';
+import { t } from '@studio/i18n';
 import { installBridge } from '../testing/bridge.js';
 import { takeComplaints } from '../testing/dom.js';
 import { resetSettingsPrimeForTests, useSettingsStore } from '../settings/store.js';
@@ -20,6 +21,31 @@ afterEach(async () => {
   resetAgentSetupForTesting();
   resetSettingsPrimeForTests();
   expect(takeComplaints()).toEqual([]);
+});
+
+test('onboarding connects Lab before creating a workspace', async () => {
+  const calls: LabImportCommand['kind'][] = [];
+  installBridge({
+    labImport: async (command) => {
+      calls.push(command.kind);
+      return {
+        kind: 'account', previewInstalled: true,
+        projects: command.kind === 'connect' ? [{ projectId: 100012 }] : null,
+      };
+    },
+  });
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  await act(async () => {
+    root = createRoot(container!);
+    root.render(<ConnectStep entryPoint="onboarding" onContinue={() => {}} />);
+  });
+  await act(async () => { container!.querySelector<HTMLButtonElement>('[data-testid="onboarding-connect-lab"]')!.click(); });
+  const dialog = document.querySelector<HTMLElement>('[data-testid="lab-import-dialog"]')!;
+  const connect = [...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === t('lab.connect'))!;
+  await act(async () => { connect.click(); });
+  expect(calls).toEqual(['status', 'connect']);
+  expect(dialog.textContent).toContain(t('lab.connected'));
 });
 
 test('a preferred agent is saved to Settings and passed to the next onboarding step', async () => {

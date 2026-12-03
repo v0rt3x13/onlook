@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@astryxdesign/core/Button';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
 import type { HarnessId, SetupEntryPoint } from '@studio/events';
 import { HarnessTile } from '@studio/onboarding-ui';
@@ -12,6 +13,7 @@ import { claudeTileState, codexTileState } from '../agents/mapping.js';
 import { SetupDialogHost, setupStrings } from './SetupDialogHost.js';
 import { useAgentSetupStore, type AgentSetupState } from './store.js';
 import { useSettingsStore } from '../settings/store.js';
+import { LabImport } from '../github-import/LabImport.js';
 
 export type ConnectFacts = Pick<AgentSetupState, 'claude' | 'claudeSettled' | 'codex' | 'codexSignInAttempted' | 'touched'>;
 
@@ -29,9 +31,10 @@ export interface ConnectStepViewProps extends ConnectFooterProps {
   aside?: React.ReactNode;
   preferred?: HarnessId;
   onMakePreferred?: (harness: HarnessId) => void;
+  onConnectLab?: () => void;
 }
 
-export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onContinue, hasBack = false, onBack, onSkip, aside, preferred, onMakePreferred }: ConnectStepViewProps): React.JSX.Element {
+export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onContinue, hasBack = false, onBack, onSkip, aside, preferred, onMakePreferred, onConnectLab }: ConnectStepViewProps): React.JSX.Element {
   const strings = setupStrings().ui;
   const split = aside !== undefined;
   const claudeTile = claudeTileState(facts);
@@ -54,6 +57,7 @@ export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onCo
           <HarnessTile tile={{ kind: 'coming-soon', id: 'opencode' }} strings={strings} glyphs={TILE_GLYPHS} layout={split ? 'row' : 'tile'} hasDivider={split} testId="onboarding-tile-coming-soon-opencode" />
           <HarnessTile tile={{ kind: 'coming-soon', id: 'other' }} strings={strings} glyphs={TILE_GLYPHS} layout={split ? 'row' : 'tile'} hasDivider={split} testId="onboarding-tile-coming-soon-other" />
         </HStack>
+        {onConnectLab && <Button label="Smartofood Lab" onClick={onConnectLab} data-testid="onboarding-connect-lab" />}
       </VStack>
       <OnboardingFooter
         hasBack={hasBack}
@@ -79,6 +83,7 @@ export function ConnectStep({ entryPoint, onContinue, hasBack, onBack, onSkip, a
   const codexSignInAttempted = useAgentSetupStore((s) => s.codexSignInAttempted);
   const touched = useAgentSetupStore((s) => s.touched);
   const [open, setOpen] = useState<HarnessId | null>(null);
+  const [labOpen, setLabOpen] = useState(false);
   const [first, setFirst] = useState<HarnessId | undefined>(undefined);
   const savedPreferred = useSettingsStore((s) => s.isPrimed ? s.harness : undefined);
   const setPreferred = useSettingsStore((s) => s.setHarness);
@@ -116,7 +121,9 @@ export function ConnectStep({ entryPoint, onContinue, hasBack, onBack, onSkip, a
         {...(hasBack === undefined ? {} : { hasBack })}
         {...(onBack === undefined ? {} : { onBack })}
         {...(onSkip === undefined ? {} : { onSkip })}
+        {...(entryPoint === 'onboarding' ? { onConnectLab: () => setLabOpen(true) } : {})}
       />
+      {labOpen && <LabImport onClose={() => setLabOpen(false)} />}
       {open === null ? null : (
         <SetupDialogHost
           key={open}

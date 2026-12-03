@@ -1,4 +1,6 @@
 {
+  "lab.connectDescription": "Smartofood にログインし、Onlook に Lab プロジェクトへのアクセスを許可します。",
+  "lab.connected": "Smartofood Lab に接続しました。",
   "lab.version": "リリースバージョン",
   "lab.latestSource": "現在のソース",
   "lab.error.versionMissing": "指定されたリリースが見つかりません。",

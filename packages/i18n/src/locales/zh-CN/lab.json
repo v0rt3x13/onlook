@@ -1,4 +1,6 @@
 {
+  "lab.connectDescription": "登录 Smartofood，授权 Onlook 访问你的 Lab 项目。",
+  "lab.connected": "已连接 Smartofood Lab。",
   "lab.version": "发布版本",
   "lab.latestSource": "当前源代码",
   "lab.error.versionMissing": "Lab 未找到该发布版本。",

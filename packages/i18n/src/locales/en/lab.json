@@ -1,4 +1,6 @@
 {
+  "lab.connectDescription": "Sign in with Smartofood to give Onlook access to your Lab projects.",
+  "lab.connected": "Smartofood Lab is connected.",
   "lab.version": "Release version",
   "lab.latestSource": "Current source",
   "lab.error.versionMissing": "Lab did not find that release.",
