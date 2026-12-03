@@ -1,11 +1,11 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import type { LabAccountProject, LabPage } from '@studio/events';
+import type { LabAccountProject, LabActiveTemplate, LabPage, LabPin } from '@studio/events';
 import { LAB_MCP, LabLoginRequired } from './oauth.js';
 
 const LAB_ORIGIN = 'https://lab.smarto.food';
 
-export interface LabRelease { version: string; revision: string }
+export interface LabRelease { version: string; revision: string; pin?: LabPin }
 export interface LabProjectFiles {
   id: string;
   name: string;
@@ -22,9 +22,16 @@ export class LabLibraryUnavailable extends Error {}
 export class LabProjectDataUnavailable extends Error {}
 
 type LabTool = 'staff.projects.list' | 'staff.lab.projects.list' | 'staff.lab.projects.files'
-  | 'staff.lab.projects.read' | 'staff.lab.projects.patch' | 'staff.storefront.read';
+  | 'staff.lab.projects.read' | 'staff.lab.projects.patch' | 'staff.lab.projects.release' | 'staff.storefront.read';
 
 type LabFileIndex = Omit<LabProjectFiles, 'files'> & { files: Array<{ path: string; size: number }> };
+type LabReleasedProject = Omit<LabProjectFiles, 'files' | 'releases'> & { release: LabRelease };
+interface LabAssignment {
+  project: string;
+  revision?: string;
+  sites?: Array<{ host: string; surface: string }>;
+  surfaces?: { guest?: { template?: LabPin } };
+}
 
 function unwrap<T>(value: unknown): T {
   const body = value as { ok?: boolean; result?: T; error?: { code?: string } | string };
@@ -66,10 +73,10 @@ export function callLab<T extends LabAccountProject[] | LabPage | Pick<LabProjec
   return withLab(accessToken, (call) => call<T>(name, args));
 }
 
-export function readLabDraft(accessToken: string, projectId: number, id: string): Promise<LabProjectFiles> {
+export function readLabDraft(accessToken: string, projectId: number, id: string, revision?: string): Promise<LabProjectFiles> {
   return withLab(accessToken, async (call) => {
-    const index = await call<LabFileIndex>('staff.lab.projects.files', { projectId, id });
-    if (index.id !== id || !/^[0-9a-f]{40}$/.test(index.revision)) throw new LabDenied();
+    const index = await call<LabFileIndex>('staff.lab.projects.files', { projectId, id, ...(revision ? { revision } : {}) });
+    if (index.id !== id || !/^[0-9a-f]{40}$/.test(index.revision) || (revision && index.revision !== revision)) throw new LabDenied();
     // Flex routes whole-tree reads separately. Read explicit files from one pinned revision.
     const files: Record<string, string> = Object.create(null);
     let paths: string[] = [];
@@ -94,16 +101,50 @@ export function readLabDraft(accessToken: string, projectId: number, id: string)
   });
 }
 
-export function readLabProjectOrigin(accessToken: string, projectId: number): Promise<string> {
+async function projectAssignment(call: LabCall, projectId: number): Promise<LabAssignment | undefined> {
+  const { assignment } = await call<{ assignment?: LabAssignment }>('staff.storefront.read', { projectId, target: 'active' });
+  return assignment?.project === String(projectId) ? assignment : undefined;
+}
+
+export async function readLabProject(accessToken: string, projectId: number): Promise<{ origin: string; pin?: LabPin; revision?: string }> {
+  const assignment = await withLab(accessToken, (call) => projectAssignment(call, projectId));
+  const guest = assignment?.sites?.find(({ surface }) => surface === 'guest');
+  if (!guest || !/^[a-z0-9][a-z0-9.-]{0,247}\.[a-z][a-z0-9-]{0,62}$/i.test(guest.host)) throw new LabProjectDataUnavailable();
+  return { origin: new URL('https://' + guest.host).origin, pin: assignment?.surfaces?.guest?.template, revision: assignment?.revision };
+}
+
+export function sameLabPin(left: LabPin | undefined, right: LabPin | undefined): boolean {
+  return !!left && !!right && left.digest === right.digest && left.package === right.package && left.version === right.version;
+}
+
+export function readLabRelease(accessToken: string, projectId: number, id: string, version: string): Promise<LabReleasedProject> {
+  return withLab(accessToken, (call) => call('staff.lab.projects.release', { projectId, id, version }));
+}
+
+export function readActiveLabTemplate(accessToken: string, projectId: number): Promise<LabActiveTemplate | undefined> {
   return withLab(accessToken, async (call) => {
-    const data = await call<{ assignment?: { project: string; sites?: Array<{ host: string; surface: string }> } }>(
-      'staff.storefront.read', { projectId, target: 'active' },
-    );
-    const guest = data.assignment?.sites?.find(({ surface }) => surface === 'guest');
-    if (data.assignment?.project !== String(projectId) || !guest || !/^[a-z0-9][a-z0-9.-]{0,247}\.[a-z][a-z0-9-]{0,62}$/i.test(guest.host)) {
-      throw new LabProjectDataUnavailable();
+    const pin = (await projectAssignment(call, projectId))?.surfaces?.guest?.template;
+    if (!pin) return undefined;
+    const checked = new Set<string>();
+    // Lab searches project titles, so a renamed project can need the unfiltered catalog.
+    for (const query of [pin.package.slice(0, 120), '']) {
+      let page = 1;
+      while (page <= 1000) {
+        const found = await call<LabPage>('staff.lab.projects.list', { projectId, scope: 'all', kind: 'template', query, page });
+        const exact = found.projects.find((source) => sameLabPin(source.latestRelease?.pin, pin));
+        if (exact) return { pin, source: exact };
+        for (const source of found.projects) {
+          if (!source.latestRelease || checked.has(source.id) || source.latestRelease.pin?.package !== pin.package) continue;
+          checked.add(source.id);
+          const release = await call<LabReleasedProject>('staff.lab.projects.release', { projectId, id: source.id, version: pin.version })
+            .catch((error: unknown) => { if (!(error instanceof LabDenied)) throw error; });
+          if (sameLabPin(release?.release.pin, pin)) return { pin, source };
+        }
+        if (!found.next || found.next <= page) break;
+        page = found.next;
+      }
     }
-    return new URL('https://' + guest.host).origin;
+    return { pin };
   });
 }
 

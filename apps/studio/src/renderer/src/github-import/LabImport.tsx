@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
-import type { LabAccountProject, LabDemo, LabImportCommand, LabImportResponse, LabKind, LabPage, LabScope, LabSource } from '@studio/events';
+import { Selector } from '@astryxdesign/core/Selector';
+import type { LabAccountProject, LabActiveTemplate, LabImportCommand, LabImportResponse, LabKind, LabPage, LabScope, LabSource } from '@studio/events';
 import { t } from '@studio/i18n';
 import { studio } from '../bridge.js';
 import { Dialog } from '../overlay/Dialog.js';
@@ -19,7 +20,11 @@ const errors = {
   versionMissing: () => t('lab.error.versionMissing'),
   libraryUnavailable: () => t('lab.error.libraryUnavailable'),
   projectDataUnavailable: () => t('lab.error.projectDataUnavailable'),
+  activeChanged: () => t('lab.error.activeChanged'),
+  siteUnavailable: () => t('lab.error.siteUnavailable'),
 };
+
+type Selection = { kind: 'active' } | { kind: 'catalog'; source: LabSource };
 
 export function LabImport({ onClose, onOpen, onConnectionChange }: {
   onClose(): void;
@@ -32,16 +37,18 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
   const [projectId, setProjectId] = useState(0);
   const [scope, setScope] = useState<LabScope>('mine');
   const [kind, setKind] = useState<LabKind>('template');
-  const [demo, setDemo] = useState<LabDemo>('cafe');
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
   const [page, setPage] = useState<LabPage>(empty);
-  const [selected, setSelected] = useState<LabSource>();
+  const [selection, setSelection] = useState<Selection>();
+  const [site, setSite] = useState<{ projectId: number; template?: LabActiveTemplate; error?: string }>();
   const [version, setVersion] = useState('');
   const [busy, setBusy] = useState<'connect' | 'import' | 'disconnect'>();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [copied, setCopied] = useState(false);
+  const active = kind === 'template' && site?.projectId === projectId ? site.template : undefined;
+  const selected: Selection | undefined = selection ?? (active?.source ? { kind: 'active' } : undefined);
 
   function applyAccount(response: LabImportResponse): void {
     if (response.kind === 'account') {
@@ -63,8 +70,19 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
   }, []);
 
   useEffect(() => {
+    if (!canImport || !projectId) return;
+    let active = true;
+    void request({ kind: 'active-template', projectId }).then((response) => {
+      if (!active) return;
+      if (response.kind === 'active-template') setSite({ projectId, template: response.template });
+      if (response.kind === 'error') setSite({ projectId, error: errors[response.code]() });
+    });
+    return () => { active = false; };
+  }, [canImport, projectId]);
+
+  useEffect(() => {
     setPage(empty);
-    setSelected(undefined);
+    setSelection(undefined);
     setVersion('');
     if (!canImport || !projectId) return;
     let active = true;
@@ -105,12 +123,16 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
     setLoading(false);
   }
 
-  async function importSource(source: LabSource): Promise<void> {
+  async function importSource(choice: Selection, editDraft?: true): Promise<void> {
+    const source = choice.kind === 'active' ? active?.source : choice.source;
+    if (!source) return;
     setBusy('import');
     setMessage('');
-    const response = await request(scope === 'public'
-      ? { kind: 'import', projectId, scope, source, demo, ...(version.trim() ? { version: version.trim() } : {}) }
-      : { kind: 'import', projectId, scope, source });
+    const response = await request(choice.kind === 'active' && active
+      ? { kind: 'import', projectId, scope: 'active', source, pin: active.pin, ...(editDraft ? { editDraft } : {}) }
+      : scope === 'public'
+        ? { kind: 'import', projectId, scope, source, ...(version.trim() ? { version: version.trim() } : {}) }
+        : { kind: 'import', projectId, scope, source });
     if (response.kind === 'workspace') onOpen?.(response.path);
     if (response.kind === 'error') setMessage(errors[response.code]());
     setBusy(undefined);
@@ -133,21 +155,25 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
       {!canImport && accounts && accounts.length > 0 && <p role="status">{t('lab.connected')}</p>}
       {canImport && accounts && accounts.length > 0 && <>
         <fieldset disabled={busy !== undefined} className="lab-fields">
-          <label>{t('lab.project')}<select value={projectId} disabled={loading} onChange={(event) => setProjectId(Number(event.target.value))}>
-            {accounts.map((project) => <option key={project.projectId} value={project.projectId}>
-              {project.name ? `${project.name} (${project.projectId})` : project.projectId}
-            </option>)}
-          </select></label>
-          <label>{t('lab.catalog')}<select value={scope} disabled={loading} onChange={(event) => setScope(event.target.value as LabScope)}>
-            <option value="mine">{t('lab.mine')}</option><option value="public">{t('lab.public')}</option>
-          </select></label>
-          <label>{t('lab.source')}<select value={kind} disabled={loading} onChange={(event) => setKind(event.target.value as LabKind)}>
-            <option value="template">{t('lab.templates')}</option><option value="widget">{t('lab.blocks')}</option>
-          </select></label>
-          {scope === 'public' && <label>{t('lab.demo')}<select value={demo} onChange={(event) => setDemo(event.target.value as LabDemo)}>
-            <option value="cafe">{t('lab.cafe')}</option><option value="restaurant">{t('lab.restaurant')}</option>
-          </select></label>}
+          <Selector label={t('lab.project')} value={String(projectId)} width="100%" placement="below" hasSearch
+            searchPlaceholder={t('lab.search')} isDisabled={busy !== undefined}
+            options={accounts.map((project) => ({ value: String(project.projectId),
+              label: project.name ? `${project.name} (${project.projectId})` : String(project.projectId) }))}
+            onChange={(value) => { if (Number(value) !== projectId) { setSite(undefined); setProjectId(Number(value)); } }} />
+          <Selector label={t('lab.catalog')} value={scope} width="100%" placement="below" isDisabled={busy !== undefined}
+            options={[{ value: 'mine', label: t('lab.mine') }, { value: 'public', label: t('lab.public') }]}
+            onChange={(value) => { if (value === 'mine' || value === 'public') setScope(value); }} />
+          <Selector label={t('lab.source')} value={kind} width="100%" placement="below" isDisabled={busy !== undefined}
+            options={[{ value: 'template', label: t('lab.templates') }, { value: 'widget', label: t('lab.blocks') }]}
+            onChange={(value) => { if (value === 'template' || value === 'widget') setKind(value); }} />
         </fieldset>
+        {active && <button className="lab-live" type="button" aria-pressed={selected?.kind === 'active'}
+          disabled={!active.source || busy !== undefined} onClick={() => setSelection({ kind: 'active' })} data-testid="lab-active-template">
+          <span>{t('lab.onSite')}</span>
+          <strong>{active.pin.package} {active.pin.version}</strong>
+          {active.source ? <small>{active.source.name}</small> : <small>{t('lab.activeSourceMissing')}</small>}
+        </button>}
+        {kind === 'template' && site?.projectId === projectId && site.error && <p role="status">{site.error}</p>}
         <form className="lab-search" onSubmit={(event) => { event.preventDefault(); setApplied(query); }}>
           <input type="search" aria-label={t('lab.search')} placeholder={t('lab.search')} value={query} onChange={(event) => setQuery(event.target.value)} />
           <Button type="submit" label={t('lab.search')} isDisabled={loading || busy !== undefined} />
@@ -155,12 +181,12 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
         {loading && page.projects.length === 0 && <p role="status">{t('lab.loading')}</p>}
         {!loading && page.projects.length === 0 && !message && <p>{t('lab.empty')}</p>}
         <div className="lab-results">
-          {page.projects.map((source) => <button key={source.id} type="button" aria-pressed={selected?.id === source.id}
-            disabled={busy !== undefined} onClick={() => { setSelected(source); setVersion(''); }}>{source.name}</button>)}
+          {page.projects.map((source) => <button key={source.id} type="button" aria-pressed={selected?.kind === 'catalog' && selected.source.id === source.id}
+            disabled={busy !== undefined} onClick={() => { setSelection({ kind: 'catalog', source }); setVersion(''); }}>{source.name}</button>)}
           {page.next !== undefined && <Button label={t('lab.more')} isDisabled={loading || busy !== undefined} onClick={() => { void nextPage(page.next!); }} />}
         </div>
-        {scope === 'public' && selected?.latestRelease && <label className="lab-version">{t('lab.version')}
-          <input value={version} placeholder={selected.latestRelease.version}
+        {scope === 'public' && selected?.kind === 'catalog' && selected.source.latestRelease && <label className="lab-version">{t('lab.version')}
+          <input value={version} placeholder={selected.source.latestRelease.version}
             disabled={busy !== undefined} maxLength={100} onChange={(event) => setVersion(event.target.value)} />
         </label>}
         {!previewInstalled && <p>{t('lab.error.previewMissing')}</p>}
@@ -171,8 +197,10 @@ export function LabImport({ onClose, onOpen, onConnectionChange }: {
         {busy === 'connect' && <Button label={t('lab.copySignInLink')} onClick={() => { void copySignInLink(); }} />}
         {accounts && <Button label={t('lab.disconnect')} isDisabled={busy !== undefined} onClick={() => { void connect('disconnect'); }} />}
         {accounts === null && busy !== 'connect' && <Button variant="primary" label={t('lab.connect')} isDisabled={busy !== undefined} onClick={() => { void connect('connect'); }} />}
+        {selected?.kind === 'active' && active?.source?.ownerProjectId === projectId && <Button label={t('lab.editDraft')}
+          isDisabled={!previewInstalled || busy !== undefined} onClick={() => { void importSource(selected, true); }} />}
         {canImport && accounts && accounts.length > 0 && <Button variant="primary" label={busy === 'import' ? t('lab.importing') : t('lab.open')}
-          isDisabled={!selected || !previewInstalled || loading || busy !== undefined}
+          isDisabled={!selected || !previewInstalled || (loading && selected.kind !== 'active') || busy !== undefined}
           onClick={() => { if (selected) void importSource(selected); }} />}
       </div>
     </div>

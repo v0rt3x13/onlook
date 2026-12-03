@@ -22,7 +22,7 @@ test('saves only changed author files to the linked Lab draft and advances its r
     } };
     const library = 'src/parts/shared/index.js';
     const preview = { ...draft, files: { ...draft.files, [library]: 'export const shared = true;\n' } };
-    const workspace = await makeLabWorkspace({ parent: imports, resources, project: preview, demo: 'cafe' });
+    const workspace = await makeLabWorkspace({ parent: imports, resources, project: preview, projectOrigin: 'https://100012.smarto.food' });
     await registerLabDraft(imports, workspace, 100012, draft, preview);
 
     const received: LabPatch[] = [];
@@ -33,7 +33,7 @@ test('saves only changed author files to the linked Lab draft and advances its r
     expect(await saveLabDraft(imports, workspace, workspace, commit)).toBe('unchanged');
     await writeFile(join(workspace, 'source/src/entry.js'), 'export const Visual = () => 1;\n');
     await writeFile(join(workspace, 'source/src/extra.js'), 'export const extra = true;\n');
-    await writeFile(join(workspace, '.lab-preview/config.js'), 'export const preset = "restaurant";\n');
+    await writeFile(join(workspace, '.lab-preview/config.js'), 'export const projectOrigin = "https://example.test";\n');
     await rm(join(workspace, 'source/image.png'));
     expect(await saveLabDraft(imports, workspace, workspace, commit)).toBe('saved');
     expect(received).toEqual([{ id, projectId: 100012, revision, put: {

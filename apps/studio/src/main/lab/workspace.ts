@@ -1,10 +1,11 @@
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import type { LabDemo, LabKind, ProjectSetupDefinition } from '@studio/events';
+import type { LabKind, LabSitePage, ProjectSetupDefinition } from '@studio/events';
 import { runGit, worktreeGitConfig } from '../env/git.js';
 import { initializeRepository } from '../workspace/git.js';
 import type { LabProjectFiles } from './api.js';
+import type { LabSite } from './site.js';
 
 const LEGACY_SDK = 'smartofood-storefront-sdk-0.2.0-legacy.137.tgz';
 const FLEX_SDK = 'smartofood-storefront-sdk-0.2.0-legacy.153.tgz';
@@ -69,8 +70,7 @@ export async function expandLabBlock(project: LabProjectFiles, readEdition: (nam
 }
 
 export function hasLabPreview(path: string): boolean {
-  return ['demo.mjs', 'demo/menu.json', 'demo/product.json', 'demo/settings.json', LEGACY_SDK]
-    .every((file) => existsSync(join(path, file)));
+  return existsSync(join(path, LEGACY_SDK));
 }
 
 export function labProjectSetup(imports: string, sourcePath: string): ProjectSetupDefinition | undefined {
@@ -85,6 +85,15 @@ export function labProjectSetup(imports: string, sourcePath: string): ProjectSet
     },
     servers: [{ id: 'lab-preview', cwd: '.', start: 'npm run dev -- --port "$PORT" --strictPort', port: 4173 }],
   };
+}
+
+export async function readLabSitePages(imports: string, source: string): Promise<LabSitePage[]> {
+  if (!labProjectSetup(imports, source)) return [];
+  try {
+    return JSON.parse(await readFile(join(source, '.lab-preview', 'routes.json'), 'utf8')) as LabSitePage[];
+  } catch {
+    return [];
+  }
 }
 
 export function labSourcePath(path: string): string {
@@ -117,13 +126,30 @@ async function writeTree(destination: string, files: Record<string, string>): Pr
 
 const VITE = `import {defineConfig} from 'vite';
 import {posix} from 'node:path';
-import {demoData} from './.lab-preview/demo.mjs';
-import {preset, projectOrigin} from './.lab-preview/config.js';
+import {projectOrigin, siteImports} from './.lab-preview/config.js';
 
 const publicReads = new Set([
   '/banners', '/combos', '/combos/details', '/feed', '/location', '/menu', '/nav', '/offers',
   '/pages', '/places-with-cities', '/products', '/products/details', '/settings',
 ]);
+
+const siteAsset = new RegExp('^/_sf/(?:(?:p|sdk)/[0-9a-f]{64}/[a-zA-Z0-9_./-]+|host/[a-zA-Z0-9_.-]+[.]js)$');
+const composed = Object.keys(siteImports).length > 0;
+
+async function siteFile(request, response, url) {
+  const source = new URL(projectOrigin);
+  source.pathname = url.pathname;
+  source.search = url.search;
+  try {
+    const result = await fetch(source, {method: request.method, redirect: 'error', signal: AbortSignal.timeout(15_000)});
+    const headers = {'Content-Type': result.headers.get('content-type') ?? 'application/octet-stream'};
+    response.writeHead(result.status, headers);
+    response.end(Buffer.from(await result.arrayBuffer()));
+  } catch {
+    if (!response.headersSent) response.writeHead(502);
+    response.end();
+  }
+}
 
 function json(response, status, data) {
   response.writeHead(status, {'Content-Type': 'application/json', 'Cache-Control': 'no-store'});
@@ -157,10 +183,14 @@ async function projectData(request, response) {
 
 export default defineConfig({
   esbuild: {jsx: 'automatic'},
-  server: {host: '127.0.0.1'},
+  server: {host: '127.0.0.1', preTransformRequests: !composed},
+  optimizeDeps: {exclude: Object.keys(siteImports)},
   plugins: [{
-    name: 'smartofood-lab-demo',
+    name: 'smartofood-lab',
     enforce: 'pre',
+    resolveId(id) {
+      if (Object.hasOwn(siteImports, id)) return {id: siteImports[id], external: true};
+    },
     transform(css, id) {
       const sheet = id.replaceAll('\\\\', '/').match(/\\/(source|frame)\\/(.+)\\.css$/);
       if (!sheet) return;
@@ -169,17 +199,15 @@ export default defineConfig({
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (!request.url?.startsWith('/api/client/v1/')) return next();
+        const url = new URL(request.url ?? '/', 'http://preview.invalid');
+        const asset = composed && siteAsset.test(url.pathname);
+        if (!asset && !url.pathname.startsWith('/api/client/v1/')) return next();
         if (request.method !== 'GET' && request.method !== 'HEAD') {
           response.writeHead(405, {Allow: 'GET, HEAD'}).end();
           return;
         }
-        if (projectOrigin) {
-          void projectData(request, response);
-          return;
-        }
-        const {status, contentType, body} = demoData(request.url, preset);
-        response.writeHead(status, {'Content-Type': contentType}).end(body);
+        if (asset) void siteFile(request, response, url);
+        else void projectData(request, response);
       });
     },
   }],
@@ -216,12 +244,34 @@ createRoot(document.querySelector('#root')).render(h(PageBoundary, {runtime},
   ].join('\n');
 }
 
-export type LabPreviewData = { demo: LabDemo; projectOrigin?: never } | { projectOrigin: string; demo?: never };
+function siteEntry(template: Manifest): string {
+  return [
+    `import {createElement as h} from 'react';
+import {createPageRuntime, PageBoundary} from '@smartofood/storefront-sdk/visual';
+import {SlotProvider} from '@smartofood/storefront-sdk/template';
+import {templateInput} from '@smartofood/storefront-sdk/template-entry/input.mjs';
+import * as template from ${JSON.stringify('../source/' + template.entry)};`,
+    ...template.styles.map((path) => `import ${JSON.stringify('../source/' + path)};`),
+    `export const abi = 'react@19.3.0';
+const runtime = createPageRuntime({document: null});
+let seeded = false;
+export function Visual(props) {
+  if (!seeded && props.data?.page?.path === location.pathname) {
+    runtime.seed(props.data.page);
+    seeded = true;
+  }
+  const Component = template.Visual ?? template.default?.render;
+  const slots = {renderSlot: props.renderSlot, slots: props.slots, slotKeys: props.slotKeys, slotParts: props.slotParts};
+  const input = templateInput({...props.data, settings: props.settings, ...slots});
+  return h(PageBoundary, {runtime}, h(SlotProvider, {runtime: slots}, h(Component, {...props, input})));
+}`,
+  ].join('\n');
+}
 
 export async function makeLabWorkspace(options: {
-  parent: string; resources: string; project: LabProjectFiles; host?: LabProjectFiles;
-} & LabPreviewData): Promise<string> {
-  const { parent, resources, project, demo, projectOrigin, host } = options;
+  parent: string; resources: string; project: LabProjectFiles; projectOrigin: string; host?: LabProjectFiles; site?: LabSite;
+}): Promise<string> {
+  const { parent, resources, project, projectOrigin, host, site } = options;
   if (!hasLabPreview(resources)) throw new LabPreviewMissing();
   const template = manifest(host ?? project, 'template');
   const block = host && manifest(project, 'widget');
@@ -237,16 +287,17 @@ export async function makeLabWorkspace(options: {
   try {
     await cp(resources, join(path, '.lab-preview'), {
       recursive: true, errorOnExist: true, force: false,
-      filter: (file) => !file.endsWith('.tgz') || file.endsWith(sdk),
+      filter: (file) => ['', sdk, 'waycup.json'].includes(relative(resources, file)),
     });
     await writeTree(join(path, 'source'), project.files);
     if (host) await writeTree(join(path, 'frame'), host.files);
+    if (site) await writeFile(join(path, '.lab-preview', 'routes.json'), JSON.stringify(site.pages), { flag: 'wx' });
     const theme = (host ?? project).id === BLOCK_HOST.id && existsSync(join(resources, 'waycup.json'));
     await Promise.all([
-      writeFile(join(path, 'index.html'), '<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Smartofood Lab</title><div id="root"></div><script type="module" src="/.lab-preview/main.js"></script></html>\n'),
-      writeFile(join(path, '.lab-preview', 'main.js'), entry(template, block, theme), { flag: 'wx' }),
+      writeFile(join(path, 'index.html'), site?.html ?? '<!doctype html><html lang="ru"><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Smartofood Lab</title><div id="root"></div><script type="module" src="/.lab-preview/main.js"></script></html>\n'),
+      writeFile(join(path, '.lab-preview', site ? 'site-entry.js' : 'main.js'), site ? siteEntry(template) : entry(template, block, theme), { flag: 'wx' }),
       writeFile(join(path, '.lab-preview', 'config.js'),
-        `export const preset = ${JSON.stringify(demo ?? null)};\nexport const projectOrigin = ${JSON.stringify(projectOrigin ?? null)};\n`, { flag: 'wx' }),
+        `export const projectOrigin = ${JSON.stringify(projectOrigin)};\nexport const siteImports = ${JSON.stringify(site?.imports ?? {})};\n`, { flag: 'wx' }),
       writeFile(join(path, 'vite.config.mjs'), VITE),
       writeFile(join(path, '.gitignore'), 'node_modules/\ndist/\n'),
       writeFile(join(path, 'package.json'), JSON.stringify({

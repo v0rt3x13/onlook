@@ -19,6 +19,7 @@ import { HAIRLINE, SURFACE } from '../panels/rowGeometry.js';
 import { LEFT_PANEL_HEADER } from '../panels/headerGeometry.js';
 import { studio } from '../bridge.js';
 import { LabDraft } from './LabDraft.js';
+import { LabSitePages } from './LabSitePages.js';
 
 /**
  * The left panel — the project title, the Pages section and the Designs list.
@@ -256,6 +257,7 @@ function SidebarSections(): React.JSX.Element {
         }
       >
         <PagesList />
+        <LabSitePages />
       </VStack>
       {!isHidden && <ResizeHandle
         resizable={pages.props}

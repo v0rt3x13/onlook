@@ -142,6 +142,7 @@ const answers: Omit<StudioBridge, Inert> & Partial<Pick<StudioBridge, Inert>> = 
   githubImport: async () => ({ enabled: false, connection: { status: 'disconnected' }, repositories: [], branches: [], phase: 'idle', progress: 0 }),
   labImport: async () => ({ kind: 'account', projects: null, previewInstalled: false }),
   labDraft: async () => ({ kind: 'unlinked' }),
+  labSitePages: async () => [],
   appInfo: async () => ({
     version: '0.0.0-lab',
     commit: 'lab',

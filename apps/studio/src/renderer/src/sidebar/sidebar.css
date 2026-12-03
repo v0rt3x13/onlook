@@ -41,3 +41,25 @@
 
 /* The empty Designs caption shows only while the pointer is over the left panel (ONL-2744). */
 .sidebar-designs-empty { opacity: 0; }
+.lab-site-pages {
+  padding: 6px 12px;
+  font-size: 12px;
+  min-height: 0;
+  overflow: auto;
+  border-top: 1px solid var(--color-border);
+}
+.lab-site-pages > span {
+  color: var(--color-text-secondary);
+}
+.lab-site-pages > div {
+  display: grid;
+}
+.lab-site-pages button {
+  text-align: start;
+  padding: 4px 6px;
+  border-radius: var(--radius-element);
+}
+.lab-site-pages button:hover,
+.lab-site-pages button[aria-current='page'] {
+  background: var(--color-background-gray);
+}

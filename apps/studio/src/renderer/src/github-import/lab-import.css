@@ -7,13 +7,13 @@
 }
 .lab-fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.85fr);
   gap: var(--spacing-3);
   padding: 0;
   border: 0;
   margin: 0;
 }
-.lab-fields label, .lab-version {
+.lab-version {
   display: grid;
   gap: var(--spacing-1);
 }
@@ -25,16 +25,28 @@
   min-width: 0;
   flex: 1;
 }
-.lab-import :is(select, input, .lab-results > button) {
-  background: transparent;
+.lab-import :is(.lab-search > input, .lab-version > input, .lab-live, .lab-results > button) {
+  background: var(--color-background-muted);
   color: inherit;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-md);
-  padding: var(--spacing-2);
+  border: var(--border-width) solid var(--color-border);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-2) var(--spacing-3);
   font: inherit;
 }
-.lab-import option {
-  color-scheme: dark;
+.lab-import .lab-live {
+  display: grid;
+  justify-items: start;
+  gap: var(--spacing-1);
+  text-align: start;
+}
+.lab-live :is(span, small) {
+  color: var(--color-text-secondary);
+}
+.lab-live strong {
+  font-weight: 600;
+}
+.lab-live:disabled {
+  opacity: 0.75;
 }
 .lab-results {
   display: grid;
@@ -45,8 +57,12 @@
 .lab-results > button {
   text-align: start;
 }
-.lab-results > button[aria-pressed='true'] {
-  background: color-mix(in srgb, currentColor 18%, transparent);
+.lab-import :is(.lab-live, .lab-results > button):not(:disabled):hover {
+  background: var(--color-background-gray);
+}
+.lab-import :is(.lab-live, .lab-results > button)[aria-pressed='true'] {
+  border-color: var(--color-border-blue);
+  background: var(--color-background-gray);
 }
 .lab-footer {
   justify-content: flex-end;

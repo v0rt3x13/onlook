@@ -109,6 +109,44 @@ test('a project template opens its current Lab draft and uses its project data',
   expect(opened).toHaveBeenCalledWith('/lab/storefront-standard', false);
 });
 
+test('the installed release is first and opens by its exact pin', async () => {
+  const pin = { package: 'storefront-standard', version: '1.0.24', digest: 'sha256:' + 'a'.repeat(64) };
+  const source: LabSource = {
+    id: 'tpl-ee3f3810-b1ee-4484-9ce2-aea8f1acdb46', name: 'Standard Storefront',
+    kind: 'template', ownerProjectId: 100012, latestRelease: { version: '1.0.25' },
+  };
+  const imported = jest.fn();
+  await mount({
+    labImport: async (command: LabImportCommand) => {
+      if (command.kind === 'active-template') return { kind: 'active-template', template: { pin, source } };
+      if (command.kind === 'list') return { kind: 'page', page: { projects: [{ ...source, name: 'Urban Table' }] } };
+      if (command.kind === 'import') {
+        imported(command);
+        return { kind: 'workspace', path: '/lab/storefront-standard' };
+      }
+      return { kind: 'account', projects: [{ projectId: 100012 }, { projectId: 1558 }], previewInstalled: true };
+    },
+  });
+  await act(async () => { root!.render(<AddCodebase entryPoint="projects" onFolder={() => {}} onOpen={() => {}} />); });
+  await act(async () => { document.querySelector<HTMLElement>('[data-testid="codebase-from-lab"]')!.click(); });
+  const lab = document.querySelector('[data-testid="lab-import-dialog"]')!;
+  const installed = lab.querySelector('[data-testid="lab-active-template"]')!;
+  expect(installed.textContent).toContain('storefront-standard 1.0.24');
+  expect(lab.textContent!.indexOf('storefront-standard 1.0.24')).toBeLessThan(lab.textContent!.indexOf('Urban Table'));
+  expect(installed.getAttribute('aria-pressed')).toBe('true');
+  expect(lab.textContent).not.toContain('Lab demo data');
+  expect(lab.querySelector('select')).toBeNull();
+  const projects = [...lab.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]')].find((item) => item.textContent?.includes('100012'))!;
+  await act(async () => { projects.click(); });
+  expect(document.querySelector('input[role="combobox"]')).not.toBeNull();
+  const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+  expect(options.map((option) => option.textContent?.trim())).toContain('1558');
+  await act(async () => { options.find((option) => option.textContent?.trim() === '100012')!.click(); });
+  const open = [...lab.querySelectorAll('button')].find((item) => item.textContent?.trim() === t('lab.open'))!;
+  await act(async () => { open.click(); });
+  expect(imported).toHaveBeenCalledWith({ kind: 'import', projectId: 100012, scope: 'active', source, pin });
+});
+
 test('Settings shows Checking without Connect GitHub until the first answer arrives', async () => {
   const answer = deferred<GithubImportState>();
   await mount({ githubImport: () => answer.promise });

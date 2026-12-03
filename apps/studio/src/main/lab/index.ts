@@ -5,10 +5,11 @@ import { IPC_INVOKE, type LabAccountProject, type LabDraftResponse, type LabImpo
 import { handle } from '../ipc/bridge.js';
 import { stateRoot } from '../state/root.js';
 import { knownProject } from '../workspace/store.js';
-import { callLab, LabConflict, LabDenied, LabLibraryUnavailable, LabProjectDataUnavailable, readLabDraft, readLabEdition, readLabProjectOrigin, readPublicLab, type LabProjectFiles } from './api.js';
+import { callLab, LabConflict, LabDenied, LabLibraryUnavailable, LabProjectDataUnavailable, readActiveLabTemplate, readLabDraft, readLabEdition, readLabProject, readLabRelease, readPublicLab, sameLabPin, type LabProjectFiles } from './api.js';
 import { LabLibraryChanged, labDraftTarget, registerLabDraft, saveLabDraft } from './draft.js';
+import { LabSiteUnavailable, readLabSite } from './site.js';
 import { connectLab, LabLoginRequired, renewLabSession, type LabSession } from './oauth.js';
-import { BLOCK_HOST, STANDARD_HOST, expandLabBlock, expandLabTemplate, hasLabPreview, LabPreviewMissing, LabUnsupported, makeLabWorkspace, type LabPreviewData } from './workspace.js';
+import { BLOCK_HOST, STANDARD_HOST, expandLabBlock, expandLabTemplate, hasLabPreview, LabPreviewMissing, LabUnsupported, makeLabWorkspace, readLabSitePages } from './workspace.js';
 
 const isSourceId = (id: unknown): id is string =>
   typeof id === 'string' && /^tpl-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
@@ -79,6 +80,10 @@ async function account(): Promise<LabImportResponse> {
 }
 
 export function registerLabImportHandlers(): void {
+  handle(IPC_INVOKE.labSitePages, async ({ root }) => {
+    const workspace = knownProject(root);
+    return workspace ? readLabSitePages(importsPath(), workspace.sourcePath) : [];
+  }, () => []);
   handle(IPC_INVOKE.labDraft, async ({ root }, command): Promise<LabDraftResponse> => {
     try {
       const workspace = knownProject(root);
@@ -132,6 +137,11 @@ export function registerLabImportHandlers(): void {
             pendingConnect = undefined;
           }
         }
+        case 'active-template': {
+          if (!isProjectId(command.projectId)) throw new LabDenied();
+          const { accessToken } = await currentSession();
+          return { kind: 'active-template', template: await readActiveLabTemplate(accessToken, command.projectId) };
+        }
         case 'list': {
           if (!isProjectId(command.projectId) || !['mine', 'public'].includes(command.scope)
             || !['template', 'widget'].includes(command.sourceKind) || typeof command.query !== 'string'
@@ -152,27 +162,34 @@ export function registerLabImportHandlers(): void {
         }
         case 'import': {
           const { source, scope, projectId } = command;
-          if (!isSourceId(source?.id) || !isProjectId(projectId) || !['public', 'mine'].includes(scope)
-            || !['template', 'widget'].includes(source.kind) || (scope === 'public' && !['cafe', 'restaurant'].includes(command.demo))) throw new LabDenied();
+          if (!isSourceId(source?.id) || !isProjectId(projectId) || !['public', 'mine', 'active'].includes(scope)
+            || !['template', 'widget'].includes(source.kind) || (scope === 'active' && source.kind !== 'template')) throw new LabDenied();
           const resources = labResources();
           if (!hasLabPreview(resources)) throw new LabPreviewMissing();
           const { accessToken } = await currentSession();
+          const site = await readLabProject(accessToken, projectId);
           let project: LabProjectFiles;
-          let data: LabPreviewData;
+          let allowDraftLink = scope === 'mine';
           if (scope === 'public') {
             const { version } = command;
             project = await readPublicLab(source.id);
-            data = { demo: command.demo };
             const release = version ? project.releases?.find((item) => item.version === version) : project.releases?.[0];
             if (version && !release) return { kind: 'error', code: 'versionMissing' };
             if (release && release.revision !== project.revision) project = await readPublicLab(source.id, release.revision);
+          } else if (scope === 'active') {
+            if (!sameLabPin(site.pin, command.pin)) return { kind: 'error', code: 'activeChanged' };
+            const released = await readLabRelease(accessToken, projectId, source.id, command.pin.version);
+            if (released.id !== source.id || !sameLabPin(released.release.pin, command.pin) || !/^[0-9a-f]{40}$/.test(released.release.revision)) {
+              return { kind: 'error', code: 'versionMissing' };
+            }
+            project = await readLabDraft(accessToken, projectId, source.id, command.editDraft ? undefined : released.release.revision);
+            if (command.editDraft && (project.ownerProjectId !== projectId || project.source?.kind !== 'internal')) throw new LabDenied();
+            allowDraftLink = command.editDraft === true || released.revision === project.revision;
           } else {
-            const [current, projectOrigin] = await Promise.all([readLabDraft(accessToken, projectId, source.id), readLabProjectOrigin(accessToken, projectId)]);
-            project = current;
-            data = { projectOrigin };
+            project = await readLabDraft(accessToken, projectId, source.id);
           }
           if (project.id !== source.id) throw new LabDenied();
-          const draft = scope === 'mine' && source.kind === 'template' && project.ownerProjectId === projectId && project.source?.kind === 'internal' ? project : undefined;
+          const draft = allowDraftLink && source.kind === 'template' && project.ownerProjectId === projectId && project.source?.kind === 'internal' ? project : undefined;
           let host: LabProjectFiles | undefined;
           if (source.kind === 'widget') {
             const block = await expandLabBlock(project, readLabEdition);
@@ -182,7 +199,8 @@ export function registerLabImportHandlers(): void {
           } else {
             project = await expandLabTemplate(project, readLabEdition);
           }
-          const path = await makeLabWorkspace({ parent: importsPath(), resources, project, host, ...data });
+          const composition = scope === 'active' ? await readLabSite(site.origin, projectId, command.pin, site.revision) : undefined;
+          const path = await makeLabWorkspace({ parent: importsPath(), resources, project, host, projectOrigin: site.origin, site: composition });
           if (draft) {
             try {
               await registerLabDraft(importsPath(), path, projectId, draft, project);
@@ -199,6 +217,7 @@ export function registerLabImportHandlers(): void {
       if (error instanceof LabDenied) return { kind: 'error', code: 'denied' };
       if (error instanceof LabLibraryUnavailable) return { kind: 'error', code: 'libraryUnavailable' };
       if (error instanceof LabProjectDataUnavailable) return { kind: 'error', code: 'projectDataUnavailable' };
+      if (error instanceof LabSiteUnavailable) return { kind: 'error', code: 'siteUnavailable' };
       if (error instanceof LabUnsupported) return { kind: 'error', code: 'unsupported' };
       if (error instanceof LabPreviewMissing) return { kind: 'error', code: 'previewMissing' };
       return { kind: 'error', code: command.kind === 'import' ? 'importFailed' : 'unavailable' };
