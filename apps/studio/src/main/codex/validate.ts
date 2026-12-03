@@ -13,7 +13,7 @@ import { CODEX_VERSION } from './paths.js';
 /** `validating` offers the user no button; an unbounded request is a spinner only force-quit ends. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
-/** Also the anchor `codexVersionFrom` parses on. */
+/** The app-server uses this as its originator when the caller has none. */
 export const CODEX_CLIENT_NAME = 'onlook-studio';
 
 /** `broken` offers a re-download, so an account that will not answer is `signed-out`, never `broken` (ONL-2020). */
@@ -33,13 +33,13 @@ export interface ValidationResult {
   plan?: string;
 }
 
-/** Anchored on the client name: the user agent carries three other version-shaped tokens (OS, terminal, our own version). */
+/** Read the leading app-server version. Codex launched from the desktop can report its desktop originator. */
 export function codexVersionFrom(
   userAgent: string,
   clientName: string = CODEX_CLIENT_NAME,
 ): string | undefined {
   const escaped = clientName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const match = new RegExp(`^${escaped}/(\\S+)`).exec(userAgent);
+  const match = new RegExp(`^(?:${escaped}|Codex Desktop)/(\\S+)`).exec(userAgent);
   return match?.[1];
 }
 

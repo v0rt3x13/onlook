@@ -118,7 +118,13 @@ describe('codexVersionFrom', () => {
     expect(codexVersionFrom(REAL_USER_AGENT)).toBe('0.147.0');
   });
 
-  it('yields nothing when the leading name is not the one we sent', () => {
+  it('reads the app-server version when launched from Codex Desktop on Windows', () => {
+    const userAgent = 'Codex Desktop/0.171.0 (Windows 10.0.26200; x86_64) dumb (onlook-studio; 0.0.0)';
+    expect(codexVersionFrom(userAgent)).toBe('0.171.0');
+    expect(meetsCodexFloor(codexVersionFrom(userAgent)!)).toBe(true);
+  });
+
+  it('yields nothing for an unrecognized leading name', () => {
     const foreign = REAL_USER_AGENT.replace('onlook-studio/0.147.0', 'some-other-client/9.9.9');
     expect(codexVersionFrom(foreign)).toBeUndefined();
     expect(codexVersionFrom('Mac OS 26.4.1; arm64')).toBeUndefined();
