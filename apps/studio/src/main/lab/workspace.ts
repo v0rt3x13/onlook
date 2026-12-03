@@ -140,15 +140,25 @@ async function siteFile(request, response, url) {
   const source = new URL(projectOrigin);
   source.pathname = url.pathname;
   source.search = url.search;
-  try {
-    const result = await fetch(source, {method: request.method, redirect: 'error', signal: AbortSignal.timeout(15_000)});
-    const headers = {'Content-Type': result.headers.get('content-type') ?? 'application/octet-stream'};
-    response.writeHead(result.status, headers);
-    response.end(Buffer.from(await result.arrayBuffer()));
-  } catch {
-    if (!response.headersSent) response.writeHead(502);
-    response.end();
+  for (const timeout of [6_000, 10_000]) {
+    try {
+      const result = await fetch(source, {method: request.method, redirect: 'error', signal: AbortSignal.timeout(timeout)});
+      if (result.status >= 500) {
+        await result.body?.cancel();
+        continue;
+      }
+      const body = Buffer.from(await result.arrayBuffer());
+      const headers = {'Content-Type': result.headers.get('content-type') ?? 'application/octet-stream'};
+      const cache = result.headers.get('cache-control');
+      if (cache) headers['Cache-Control'] = cache;
+      response.writeHead(result.status, headers);
+      response.end(body);
+      return;
+    } catch {
+      // The public host can reset an asset request while several pinned modules load.
+    }
   }
+  response.writeHead(502).end();
 }
 
 function json(response, status, data) {
@@ -182,7 +192,7 @@ async function projectData(request, response) {
 }
 
 export default defineConfig({
-  esbuild: {jsx: 'automatic'},
+  esbuild: {jsx: 'automatic', ...(composed ? {jsxDev: false} : {})},
   server: {host: '127.0.0.1', preTransformRequests: !composed},
   optimizeDeps: {exclude: Object.keys(siteImports)},
   plugins: [{
