@@ -2,7 +2,7 @@ import '../testing/dom.js';
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { CLAUDE_LOGIN_COMMAND, type HarnessId, type LabImportCommand, type LabImportResponse } from '@studio/events';
+import { CLAUDE_LOGIN_COMMAND, type HarnessId, type LabAccountProject, type LabImportCommand, type LabImportResponse } from '@studio/events';
 import { t } from '@studio/i18n';
 import { deferred, installBridge } from '../testing/bridge.js';
 import { takeComplaints } from '../testing/dom.js';
@@ -26,12 +26,18 @@ afterEach(async () => {
 test('onboarding puts Lab in its own card and can resume Flex sign-in', async () => {
   const calls: LabImportCommand['kind'][] = [];
   const approval = deferred<LabImportResponse>();
+  let projects: LabAccountProject[] | null = null;
   installBridge({
     labImport: async (command) => {
       calls.push(command.kind);
-      if (command.kind === 'connect') return approval.promise;
+      if (command.kind === 'connect') {
+        const response = await approval.promise;
+        if (response.kind === 'account') projects = response.projects;
+        return response;
+      }
       if (command.kind === 'copy-sign-in-link') return { kind: 'sign-in-link-copied' };
-      return { kind: 'account', previewInstalled: true, projects: null };
+      if (command.kind === 'disconnect') projects = null;
+      return { kind: 'account', previewInstalled: true, projects };
     },
   });
   container = document.createElement('div');
@@ -40,10 +46,13 @@ test('onboarding puts Lab in its own card and can resume Flex sign-in', async ()
     root = createRoot(container!);
     root.render(<ConnectStep entryPoint="onboarding" onContinue={() => {}} />);
   });
-  const button = container.querySelector<HTMLButtonElement>('[data-testid="onboarding-connect-lab"]')!;
-  expect(container.querySelector('[data-testid="onboarding-agent-row"]')!.contains(button)).toBe(false);
-  expect(container.querySelector('[data-testid="onboarding-project-sources"]')!.contains(button)).toBe(true);
-  await act(async () => { button.click(); });
+  const card = () => container!.querySelector<HTMLElement>('[data-testid="onboarding-project-sources"]')!;
+  const button = () => card().querySelector<HTMLButtonElement>('[data-testid="onboarding-connect-lab"]')!;
+  const dialogButton = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="lab-import-dialog"] button')]
+    .find((item) => item.textContent?.trim() === label)!;
+  expect(container.querySelector('[data-testid="onboarding-agent-row"]')!.contains(button())).toBe(false);
+  expect(button().textContent).toBe(t('lab.connectAction'));
+  await act(async () => { button().click(); });
   const dialog = document.querySelector<HTMLElement>('[data-testid="lab-import-dialog"]')!;
   const connect = [...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === t('lab.connect'))!;
   await act(async () => { connect.click(); });
@@ -51,8 +60,18 @@ test('onboarding puts Lab in its own card and can resume Flex sign-in', async ()
   await act(async () => { copy.click(); });
   expect(dialog.textContent).toContain(t('lab.linkCopied'));
   await act(async () => { approval.settle({ kind: 'account', projects: [{ projectId: 100012 }], previewInstalled: true }); });
-  expect(calls).toEqual(['status', 'connect', 'copy-sign-in-link']);
+  expect(calls).toEqual(['status', 'status', 'connect', 'copy-sign-in-link']);
   expect(dialog.textContent).toContain(t('lab.connected'));
+  expect(card().querySelector('[role="status"]')?.textContent).toBe(t('onboarding.tile.connected'));
+  expect(button().textContent).toBe(t('onboarding.agents.manage'));
+
+  await act(async () => { root!.render(<ConnectStep key="restored" entryPoint="onboarding" onContinue={() => {}} />); });
+  expect(card().querySelector('[role="status"]')?.textContent).toBe(t('onboarding.tile.connected'));
+  expect(button().textContent).toBe(t('onboarding.agents.manage'));
+  await act(async () => { button().click(); });
+  await act(async () => { dialogButton(t('lab.disconnect')).click(); });
+  expect(card().textContent).not.toContain(t('onboarding.tile.connected'));
+  expect(button().textContent).toBe(t('lab.connectAction'));
 });
 
 test('a preferred agent is saved to Settings and passed to the next onboarding step', async () => {
@@ -61,6 +80,7 @@ test('a preferred agent is saved to Settings and passed to the next onboarding s
   installBridge({
     settingsSetHarness: async ({ harness }) => { saved.push(harness); return { harness }; },
     chromeSlots: () => {},
+    labImport: async () => ({ kind: 'account', projects: null, previewInstalled: true }),
   });
   seedAgentSetupForShowroom({
     claude: { status: 'signed-in', command: CLAUDE_LOGIN_COMMAND, email: 'designer@onlook.test' },

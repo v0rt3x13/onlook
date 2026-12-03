@@ -19,7 +19,11 @@ const errors = {
   versionMissing: () => t('lab.error.versionMissing'),
 };
 
-export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: string): void }): React.JSX.Element {
+export function LabImport({ onClose, onOpen, onConnectionChange }: {
+  onClose(): void;
+  onOpen?(path: string): void;
+  onConnectionChange?(connected: boolean): void;
+}): React.JSX.Element {
   const canImport = onOpen !== undefined;
   const [accounts, setAccounts] = useState<LabAccountProject[] | null>();
   const [previewInstalled, setPreviewInstalled] = useState(false);
@@ -40,6 +44,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: 
   function applyAccount(response: LabImportResponse): void {
     if (response.kind === 'account') {
       setAccounts(response.projects);
+      onConnectionChange?.(response.projects !== null);
       setPreviewInstalled(response.previewInstalled);
       setProjectId(response.projects?.[0]?.projectId ?? 0);
       setMessage('');

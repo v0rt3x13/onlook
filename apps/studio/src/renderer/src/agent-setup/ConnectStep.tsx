@@ -18,6 +18,7 @@ import { useAgentSetupStore, type AgentSetupState } from './store.js';
 import { useSettingsStore } from '../settings/store.js';
 import { LabImport } from '../github-import/LabImport.js';
 import { FolderIcon } from '../icons/glyphs.js';
+import { studio } from '../bridge.js';
 
 export type ConnectFacts = Pick<AgentSetupState, 'claude' | 'claudeSettled' | 'codex' | 'codexSignInAttempted' | 'touched'>;
 
@@ -36,6 +37,7 @@ export interface ConnectStepViewProps extends ConnectFooterProps {
   preferred?: HarnessId;
   onMakePreferred?: (harness: HarnessId) => void;
   onConnectLab?: () => void;
+  labConnected?: boolean;
 }
 
 const CONNECTION_PANEL = { border: '0.5px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' } as const;
@@ -44,7 +46,7 @@ const CONNECTION_ICON = {
   borderRadius: 10, background: 'color-mix(in srgb, var(--color-text-primary) 10%, transparent)',
 } as const;
 
-export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onContinue, hasBack = false, onBack, onSkip, aside, preferred, onMakePreferred, onConnectLab }: ConnectStepViewProps): React.JSX.Element {
+export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onContinue, hasBack = false, onBack, onSkip, aside, preferred, onMakePreferred, onConnectLab, labConnected = false }: ConnectStepViewProps): React.JSX.Element {
   const strings = setupStrings().ui;
   const split = aside !== undefined;
   const claudeTile = claudeTileState(facts);
@@ -75,9 +77,19 @@ export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onCo
                 <span aria-hidden="true" style={CONNECTION_ICON}><Icon icon={FolderIcon} size="md" color="inherit" /></span>
                 <VStack gap={0} align="start" style={{ flex: 1, minWidth: 0 }}>
                   <Text type="large" weight="medium" color="primary">Smartofood Lab</Text>
-                  <Text type="supporting" color="secondary">{t('lab.sourceSummary')}</Text>
+                  {labConnected ? (
+                    <HStack gap={1.5} align="center" role="status">
+                      <span aria-hidden="true" style={{
+                        width: 8, height: 8, flex: '0 0 auto', borderRadius: '50%',
+                        ...({ cornerShape: 'round' } as React.CSSProperties),
+                        background: 'var(--color-icon-teal)',
+                      }} />
+                      <Text type="supporting" color="secondary">{strings.mark.connected}</Text>
+                    </HStack>
+                  ) : <Text type="supporting" color="secondary">{t('lab.sourceSummary')}</Text>}
                 </VStack>
-                <Button label={t('lab.connectAction')} variant="primary" size="md" onClick={onConnectLab} data-testid="onboarding-connect-lab" />
+                <Button label={labConnected ? strings.manage : t('lab.connectAction')} variant={labConnected ? 'secondary' : 'primary'}
+                  size="md" onClick={onConnectLab} data-testid="onboarding-connect-lab" />
               </HStack>
             </VStack>
           </section>
@@ -108,6 +120,7 @@ export function ConnectStep({ entryPoint, onContinue, hasBack, onBack, onSkip, a
   const touched = useAgentSetupStore((s) => s.touched);
   const [open, setOpen] = useState<HarnessId | null>(null);
   const [labOpen, setLabOpen] = useState(false);
+  const [labConnected, setLabConnected] = useState(false);
   const [first, setFirst] = useState<HarnessId | undefined>(undefined);
   const savedPreferred = useSettingsStore((s) => s.isPrimed ? s.harness : undefined);
   const setPreferred = useSettingsStore((s) => s.setHarness);
@@ -122,6 +135,15 @@ export function ConnectStep({ entryPoint, onContinue, hasBack, onBack, onSkip, a
     [entryPoint],
   );
   const close = useCallback((): void => setOpen(null), []);
+
+  useEffect(() => {
+    if (entryPoint !== 'onboarding' || labOpen) return;
+    let active = true;
+    void studio().labImport({ kind: 'status' }).then((response) => {
+      if (active && response.kind === 'account') setLabConnected(response.projects !== null);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [entryPoint, labOpen]);
 
   const facts: ConnectFacts = { claude, claudeSettled, codex, codexSignInAttempted, touched };
   const connected = (['claude', 'codex'] as const).filter((harness) => markFor(harness === 'claude' ? claudeTileState(facts) : codexTileState(facts)) === 'connected');
@@ -145,9 +167,9 @@ export function ConnectStep({ entryPoint, onContinue, hasBack, onBack, onSkip, a
         {...(hasBack === undefined ? {} : { hasBack })}
         {...(onBack === undefined ? {} : { onBack })}
         {...(onSkip === undefined ? {} : { onSkip })}
-        {...(entryPoint === 'onboarding' ? { onConnectLab: () => setLabOpen(true) } : {})}
+        {...(entryPoint === 'onboarding' ? { labConnected, onConnectLab: () => setLabOpen(true) } : {})}
       />
-      {labOpen && <LabImport onClose={() => setLabOpen(false)} />}
+      {labOpen && <LabImport onClose={() => setLabOpen(false)} onConnectionChange={setLabConnected} />}
       {open === null ? null : (
         <SetupDialogHost
           key={open}
