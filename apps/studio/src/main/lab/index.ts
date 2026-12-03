@@ -1,4 +1,4 @@
-import { app, safeStorage, shell } from 'electron';
+import { app, clipboard, safeStorage, shell } from 'electron';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { IPC_INVOKE, type LabAccountProject, type LabImportResponse, type LabPage } from '@studio/events';
@@ -11,9 +11,10 @@ import { BLOCK_HOST, STANDARD_HOST, expandLabBlock, expandLabTemplate, hasLabPre
 const isSourceId = (id: unknown): id is string =>
   typeof id === 'string' && /^tpl-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id);
 const isProjectId = (id: number): boolean => Number.isSafeInteger(id) && id > 0;
-const sessionPath = (): string => join(stateRoot(), 'smartofood-lab-session');
+const sessionPath = (): string => join(stateRoot(), 'smartofood-flex-lab-session');
 
-let pendingConnect: AbortController | undefined;
+interface PendingConnection { controller: AbortController; url?: string }
+let pendingConnect: PendingConnection | undefined;
 let session: LabSession | undefined;
 let refresh: Promise<LabSession> | undefined;
 
@@ -52,7 +53,7 @@ async function currentSession(): Promise<LabSession> {
 }
 
 async function disconnect(): Promise<void> {
-  pendingConnect?.abort();
+  pendingConnect?.controller.abort();
   await refresh?.catch(() => undefined);
   session = undefined;
   await rm(sessionPath(), { force: true });
@@ -79,15 +80,23 @@ export function registerLabImportHandlers(): void {
     try {
       switch (command.kind) {
         case 'status': return await account();
-        case 'cancel': pendingConnect?.abort(); return await account();
+        case 'cancel': pendingConnect?.controller.abort(); return await account();
         case 'disconnect': await disconnect(); return await account();
+        case 'copy-sign-in-link': {
+          if (!pendingConnect?.url || pendingConnect.controller.signal.aborted) return { kind: 'error', code: 'unavailable' };
+          clipboard.writeText(pendingConnect.url);
+          return { kind: 'sign-in-link-copied' };
+        }
         case 'connect': {
           if (pendingConnect) return { kind: 'error', code: 'unavailable' };
-          const connecting = new AbortController();
+          const connecting: PendingConnection = { controller: new AbortController() };
           pendingConnect = connecting;
           try {
-            const value = await connectLab((url) => shell.openExternal(url), connecting.signal);
-            connecting.signal.throwIfAborted();
+            const value = await connectLab((url) => {
+              connecting.url = url;
+              return shell.openExternal(url);
+            }, connecting.controller.signal);
+            connecting.controller.signal.throwIfAborted();
             await save(value);
             return await account();
           } finally {

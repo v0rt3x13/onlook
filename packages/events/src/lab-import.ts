@@ -6,7 +6,7 @@ export interface LabSource { id: string; name: string; kind: LabKind; ownerProje
 export interface LabPage { projects: LabSource[]; next?: number }
 
 export type LabImportCommand =
-  | { kind: 'status' | 'connect' | 'cancel' | 'disconnect' }
+  | { kind: 'status' | 'connect' | 'cancel' | 'disconnect' | 'copy-sign-in-link' }
   | { kind: 'list'; projectId: number; scope: LabScope; sourceKind: LabKind; query: string; page: number }
   | { kind: 'import'; projectId: number; scope: LabScope; source: LabSource; demo: LabDemo; version?: string };
 
@@ -14,4 +14,5 @@ export type LabImportResponse =
   | { kind: 'account'; projects: LabAccountProject[] | null; previewInstalled: boolean }
   | { kind: 'page'; page: LabPage }
   | { kind: 'workspace'; path: string }
+  | { kind: 'sign-in-link-copied' }
   | { kind: 'error'; code: 'login' | 'denied' | 'unsupported' | 'previewMissing' | 'unavailable' | 'importFailed' | 'versionMissing' };

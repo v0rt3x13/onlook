@@ -35,6 +35,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: 
   const [busy, setBusy] = useState<'connect' | 'import' | 'disconnect'>();
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [copied, setCopied] = useState(false);
 
   function applyAccount(response: LabImportResponse): void {
     if (response.kind === 'account') {
@@ -74,8 +75,18 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: 
   async function connect(command: 'connect' | 'disconnect'): Promise<void> {
     setBusy(command);
     setMessage('');
+    setCopied(false);
     applyAccount(await request({ kind: command }));
     setBusy(undefined);
+  }
+
+  async function copySignInLink(): Promise<void> {
+    const response = await request({ kind: 'copy-sign-in-link' });
+    if (response.kind === 'error') setMessage(errors[response.code]());
+    if (response.kind === 'sign-in-link-copied') {
+      setMessage('');
+      setCopied(true);
+    }
   }
 
   async function nextPage(next: number): Promise<void> {
@@ -108,6 +119,7 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: 
       <h2 id="lab-import-title">Smartofood Lab</h2>
       {accounts === undefined && <p role="status">{t('lab.loading')}</p>}
       {accounts === null && <p>{busy === 'connect' ? t('lab.waiting') : canImport ? t('lab.description') : t('lab.connectDescription')}</p>}
+      {busy === 'connect' && <p aria-live="polite">{t(copied ? 'lab.linkCopied' : 'lab.resumeSignIn')}</p>}
       {accounts?.length === 0 && <p>{t('lab.noAccounts')}</p>}
       {!canImport && accounts && accounts.length > 0 && <p role="status">{t('lab.connected')}</p>}
       {canImport && accounts && accounts.length > 0 && <>
@@ -145,8 +157,9 @@ export function LabImport({ onClose, onOpen }: { onClose(): void; onOpen?(path: 
       {message && <p role="alert">{message}</p>}
       <div className="lab-footer">
         <Button label={t('lab.close')} isDisabled={busy === 'import'} onClick={close} />
+        {busy === 'connect' && <Button label={t('lab.copySignInLink')} onClick={() => { void copySignInLink(); }} />}
         {accounts && <Button label={t('lab.disconnect')} isDisabled={busy !== undefined} onClick={() => { void connect('disconnect'); }} />}
-        {accounts === null && <Button variant="primary" label={t('lab.connect')} isDisabled={busy !== undefined} onClick={() => { void connect('connect'); }} />}
+        {accounts === null && busy !== 'connect' && <Button variant="primary" label={t('lab.connect')} isDisabled={busy !== undefined} onClick={() => { void connect('connect'); }} />}
         {canImport && accounts && accounts.length > 0 && <Button variant="primary" label={busy === 'import' ? t('lab.importing') : t('lab.open')}
           isDisabled={!selected || !previewInstalled || loading || busy !== undefined}
           onClick={() => { if (selected) void importSource(selected); }} />}

@@ -1,7 +1,9 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { LabAccountProject, LabPage } from '@studio/events';
-import { LAB_MCP, LAB_ORIGIN, LabLoginRequired } from './oauth.js';
+import { LAB_MCP, LabLoginRequired } from './oauth.js';
+
+const LAB_ORIGIN = 'https://lab.smarto.food';
 
 export interface LabRelease { version: string; revision: string }
 export interface LabProjectFiles {

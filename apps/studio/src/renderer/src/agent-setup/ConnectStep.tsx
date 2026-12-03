@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
+import { Icon } from '@astryxdesign/core/Icon';
 import { HStack, VStack } from '@astryxdesign/core/Layout';
+import { Text } from '@astryxdesign/core/Text';
 import type { HarnessId, SetupEntryPoint } from '@studio/events';
+import { t } from '@studio/i18n';
 import { HarnessTile } from '@studio/onboarding-ui';
 import { markFor } from '@studio/onboarding-ui/state';
 import { OnboardingAccount, OnboardingDisplayHeading, OnboardingFooter, OnboardingHeading } from '../onboarding/OnboardingParts.js';
@@ -14,6 +17,7 @@ import { SetupDialogHost, setupStrings } from './SetupDialogHost.js';
 import { useAgentSetupStore, type AgentSetupState } from './store.js';
 import { useSettingsStore } from '../settings/store.js';
 import { LabImport } from '../github-import/LabImport.js';
+import { FolderIcon } from '../icons/glyphs.js';
 
 export type ConnectFacts = Pick<AgentSetupState, 'claude' | 'claudeSettled' | 'codex' | 'codexSignInAttempted' | 'touched'>;
 
@@ -34,6 +38,12 @@ export interface ConnectStepViewProps extends ConnectFooterProps {
   onConnectLab?: () => void;
 }
 
+const CONNECTION_PANEL = { border: '0.5px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' } as const;
+const CONNECTION_ICON = {
+  width: 40, height: 40, flex: '0 0 auto', display: 'grid', placeItems: 'center',
+  borderRadius: 10, background: 'color-mix(in srgb, var(--color-text-primary) 10%, transparent)',
+} as const;
+
 export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onContinue, hasBack = false, onBack, onSkip, aside, preferred, onMakePreferred, onConnectLab }: ConnectStepViewProps): React.JSX.Element {
   const strings = setupStrings().ui;
   const split = aside !== undefined;
@@ -51,13 +61,27 @@ export function ConnectStepView({ facts, isContinueEnabled: enabled, onTap, onCo
         {/* Beside a picture the agents stack as rows, so each one's loading and done states read down the list. */}
         <HStack width="100%" align="stretch" data-testid="onboarding-agent-row"
           gap={split ? 0 : 2}
-          style={split ? { flexDirection: 'column', border: '0.5px solid var(--color-border)', borderRadius: 12, overflow: 'hidden' } : undefined}>
+          style={split ? { ...CONNECTION_PANEL, flexDirection: 'column' } : undefined}>
           <HarnessTile tile={claudeTile} strings={strings} glyphs={TILE_GLYPHS} onSelect={() => onTap('claude')} {...preference('claude')} layout={split ? 'row' : 'tile'} testId="onboarding-tile-claude" />
           <HarnessTile tile={codexTile} strings={strings} glyphs={TILE_GLYPHS} onSelect={() => onTap('codex')} {...preference('codex')} layout={split ? 'row' : 'tile'} hasDivider={split} testId="onboarding-tile-codex" />
           <HarnessTile tile={{ kind: 'coming-soon', id: 'opencode' }} strings={strings} glyphs={TILE_GLYPHS} layout={split ? 'row' : 'tile'} hasDivider={split} testId="onboarding-tile-coming-soon-opencode" />
           <HarnessTile tile={{ kind: 'coming-soon', id: 'other' }} strings={strings} glyphs={TILE_GLYPHS} layout={split ? 'row' : 'tile'} hasDivider={split} testId="onboarding-tile-coming-soon-other" />
         </HStack>
-        {onConnectLab && <Button label="Smartofood Lab" onClick={onConnectLab} data-testid="onboarding-connect-lab" />}
+        {onConnectLab && (
+          <section aria-label={t('lab.projectSources')} style={{ width: '100%' }} data-testid="onboarding-project-sources">
+            <VStack width="100%" gap={2} align="start">
+              <Text type="supporting" weight="medium" color="secondary">{t('lab.projectSources')}</Text>
+              <HStack width="100%" align="center" gap={3} style={{ ...CONNECTION_PANEL, minHeight: 72, padding: '12px 20px' }}>
+                <span aria-hidden="true" style={CONNECTION_ICON}><Icon icon={FolderIcon} size="md" color="inherit" /></span>
+                <VStack gap={0} align="start" style={{ flex: 1, minWidth: 0 }}>
+                  <Text type="large" weight="medium" color="primary">Smartofood Lab</Text>
+                  <Text type="supporting" color="secondary">{t('lab.sourceSummary')}</Text>
+                </VStack>
+                <Button label={t('lab.connectAction')} variant="primary" size="md" onClick={onConnectLab} data-testid="onboarding-connect-lab" />
+              </HStack>
+            </VStack>
+          </section>
+        )}
       </VStack>
       <OnboardingFooter
         hasBack={hasBack}

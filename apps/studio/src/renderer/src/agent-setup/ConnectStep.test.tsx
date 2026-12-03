@@ -2,9 +2,9 @@ import '../testing/dom.js';
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { CLAUDE_LOGIN_COMMAND, type HarnessId, type LabImportCommand } from '@studio/events';
+import { CLAUDE_LOGIN_COMMAND, type HarnessId, type LabImportCommand, type LabImportResponse } from '@studio/events';
 import { t } from '@studio/i18n';
-import { installBridge } from '../testing/bridge.js';
+import { deferred, installBridge } from '../testing/bridge.js';
 import { takeComplaints } from '../testing/dom.js';
 import { resetSettingsPrimeForTests, useSettingsStore } from '../settings/store.js';
 import { ConnectStep } from './ConnectStep.js';
@@ -23,15 +23,15 @@ afterEach(async () => {
   expect(takeComplaints()).toEqual([]);
 });
 
-test('onboarding connects Lab before creating a workspace', async () => {
+test('onboarding puts Lab in its own card and can resume Flex sign-in', async () => {
   const calls: LabImportCommand['kind'][] = [];
+  const approval = deferred<LabImportResponse>();
   installBridge({
     labImport: async (command) => {
       calls.push(command.kind);
-      return {
-        kind: 'account', previewInstalled: true,
-        projects: command.kind === 'connect' ? [{ projectId: 100012 }] : null,
-      };
+      if (command.kind === 'connect') return approval.promise;
+      if (command.kind === 'copy-sign-in-link') return { kind: 'sign-in-link-copied' };
+      return { kind: 'account', previewInstalled: true, projects: null };
     },
   });
   container = document.createElement('div');
@@ -40,11 +40,18 @@ test('onboarding connects Lab before creating a workspace', async () => {
     root = createRoot(container!);
     root.render(<ConnectStep entryPoint="onboarding" onContinue={() => {}} />);
   });
-  await act(async () => { container!.querySelector<HTMLButtonElement>('[data-testid="onboarding-connect-lab"]')!.click(); });
+  const button = container.querySelector<HTMLButtonElement>('[data-testid="onboarding-connect-lab"]')!;
+  expect(container.querySelector('[data-testid="onboarding-agent-row"]')!.contains(button)).toBe(false);
+  expect(container.querySelector('[data-testid="onboarding-project-sources"]')!.contains(button)).toBe(true);
+  await act(async () => { button.click(); });
   const dialog = document.querySelector<HTMLElement>('[data-testid="lab-import-dialog"]')!;
   const connect = [...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === t('lab.connect'))!;
   await act(async () => { connect.click(); });
-  expect(calls).toEqual(['status', 'connect']);
+  const copy = [...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === t('lab.copySignInLink'))!;
+  await act(async () => { copy.click(); });
+  expect(dialog.textContent).toContain(t('lab.linkCopied'));
+  await act(async () => { approval.settle({ kind: 'account', projects: [{ projectId: 100012 }], previewInstalled: true }); });
+  expect(calls).toEqual(['status', 'connect', 'copy-sign-in-link']);
   expect(dialog.textContent).toContain(t('lab.connected'));
 });
 

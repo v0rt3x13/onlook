@@ -2,8 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-export const LAB_ORIGIN = 'https://lab.smarto.food';
-export const LAB_MCP = `${LAB_ORIGIN}/mcp?tools=lab`;
+export const FLEX_ORIGIN = 'https://flex.smartofood.ru';
+export const LAB_MCP = `${FLEX_ORIGIN}/mcp?tools=lab`;
 
 export class LabLoginRequired extends Error {}
 
@@ -15,7 +15,7 @@ export interface LabSession {
 }
 
 async function token(clientId: string, fields: Record<string, string>): Promise<LabSession> {
-  const response = await fetch(`${LAB_ORIGIN}/oauth/token`, {
+  const response = await fetch(`${FLEX_ORIGIN}/oauth/token`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000),
     body: new URLSearchParams({ client_id: clientId, ...fields }),
   });
@@ -36,7 +36,7 @@ export function renewLabSession(session: LabSession): Promise<LabSession> {
 
 /** The browser returns a one-time code to the local app. Only the main process can trade it for a Lab token. */
 export async function connectLab(open: (url: string) => Promise<void>, cancel: AbortSignal): Promise<LabSession> {
-  const signal = AbortSignal.any([cancel, AbortSignal.timeout(180_000)]);
+  const signal = AbortSignal.any([cancel, AbortSignal.timeout(600_000)]);
   signal.throwIfAborted();
   const state = randomBytes(32).toString('base64url');
   const verifier = randomBytes(32).toString('base64url');
@@ -70,14 +70,14 @@ export async function connectLab(open: (url: string) => Promise<void>, cancel: A
     });
     callbackHost = `127.0.0.1:${(server.address() as AddressInfo).port}`;
     callback = `http://${callbackHost}/oauth/callback`;
-    const registered = await fetch(`${LAB_ORIGIN}/oauth/register`, {
+    const registered = await fetch(`${FLEX_ORIGIN}/oauth/register`, {
       method: 'POST', redirect: 'error', signal, headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ client_name: 'Onlook for Smartofood Lab', redirect_uris: [callback] }),
     });
     if (!registered.ok) throw new Error('Lab did not register the OAuth client');
     const { client_id: clientId } = await registered.json() as { client_id?: string };
     if (typeof clientId !== 'string' || clientId.length === 0) throw new Error('Lab returned no OAuth client');
-    const authorize = new URL('/oauth/authorize', LAB_ORIGIN);
+    const authorize = new URL('/oauth/authorize', FLEX_ORIGIN);
     authorize.search = new URLSearchParams({
       response_type: 'code', client_id: clientId, redirect_uri: callback, resource: LAB_MCP, scope: 'lab',
       code_challenge_method: 'S256', code_challenge: challenge, state,
