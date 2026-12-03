@@ -151,7 +151,7 @@ function writeStudioExcludes(repo: string): void {
 
 async function copyTree(from: string, to: string): Promise<void> {
   for (const entry of await readdir(from, { withFileTypes: true })) {
-    if (NEVER_COPIED.has(entry.name)) continue;
+    if (NEVER_COPIED.has(entry.name) || isStudioExcludedFile(entry.name) || isStudioExcludedDir(entry.name)) continue;
     const src = join(from, entry.name);
     const dest = join(to, entry.name);
     if (entry.isSymbolicLink()) {

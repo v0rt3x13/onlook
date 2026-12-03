@@ -57,9 +57,14 @@ export async function captureDiskSnapshot(sourcePath: string): Promise<DiskSnaps
       const seeded = await git(sourcePath, ['read-tree', head], { env });
       if (!seeded.ok) throw new Error(seeded.err);
     }
-    const added = await git(sourcePath, ['add', '-A', '--', '.', ':(exclude,glob)**/node_modules/**'], { env });
+    const envGlobs = ['**/.env', '**/.env.*'];
+    // Drop local .env changes from the scratch index, including staged versions.
+    const restored = await git(sourcePath, ['reset', '--quiet', head, '--', ...envGlobs.map(path => ':(icase,glob)' + path)], { env });
+    if (!restored.ok) throw new Error(restored.err);
+    const paths = ['--', '.', ':(exclude,glob)**/node_modules/**', ...envGlobs.map(path => ':(exclude,icase,glob)' + path)];
+    const added = await git(sourcePath, ['add', '-A', ...paths], { env });
     if (!added.ok) throw new Error(added.err);
-    const refreshed = await git(sourcePath, ['add', '--renormalize', '--', '.', ':(exclude,glob)**/node_modules/**'], { env });
+    const refreshed = await git(sourcePath, ['add', '--renormalize', ...paths], { env });
     if (!refreshed.ok) throw new Error(refreshed.err);
     const dependencies = await git(sourcePath, ['rm', '-r', '--cached', '--ignore-unmatch', '--', ':(glob)**/node_modules/**'], { env });
     if (!dependencies.ok) throw new Error(dependencies.err);

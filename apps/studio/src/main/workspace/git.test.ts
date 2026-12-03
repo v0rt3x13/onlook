@@ -7,7 +7,6 @@ import {
   makeGitRepo,
   makeDirWithFiles,
 } from '@studio/fixtures';
-import { ignoredEnvFiles } from './env-files.js';
 import {
   addWorktree,
   branchExists,
@@ -206,30 +205,6 @@ describe('resolveBaseRef — the ladder', () => {
   });
 });
 
-describe('ignoredEnvFiles', () => {
-  it('finds nested env files and never those inside an ignored directory', async () => {
-    const { repo } = makeFixture('envs');
-    writeFileSync(join(repo, '.env'), 'SECRET=1\n');
-    writeFileSync(join(repo, '.env.local'), 'SECRET=2\n');
-    mkdirSync(join(repo, 'apps', 'web'), { recursive: true });
-    writeFileSync(join(repo, 'apps', 'web', '.env'), 'NESTED=1\n');
-    mkdirSync(join(repo, 'node_modules', 'pkg'), { recursive: true });
-    writeFileSync(join(repo, 'node_modules', 'pkg', '.env'), 'DECOY=1\n');
-
-    const found = await ignoredEnvFiles(repo);
-    expect(found).toEqual(['.env', '.env.local', 'apps/web/.env']);
-    expect(found.some((path) => path.includes('node_modules'))).toBe(false);
-  });
-
-  it('does not offer tracked files, which the worktree already carries', async () => {
-    const { repo } = makeFixture('tracked');
-    writeFileSync(join(repo, '.env.example'), 'SECRET=\n');
-    sh(repo, ['add', '--force', '.env.example']);
-    sh(repo, ['commit', '--quiet', '-m', 'example']);
-
-    expect(await ignoredEnvFiles(repo)).toEqual([]);
-  });
-});
 
 describe('addWorktree — the isolation guarantee', () => {
   it('branches from the REMOTE ref, so uncommitted and local-only work is unreachable', async () => {

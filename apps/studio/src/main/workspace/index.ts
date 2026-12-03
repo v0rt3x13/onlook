@@ -32,7 +32,6 @@ import { beginCreation } from '../github-import/telemetry.js';
 import { judgeWorktreeHead, worktreeHeadError } from './head-check.js';
 import { initCopiedSource, planCopiedWorkspace, rollbackCopied } from './copy.js';
 import { copyGitFailure } from './creation-failure.js';
-import { copyEnvFiles } from './env-files.js';
 import { broadcastWorkspacesChanged, visibleWorkspaces } from './workspaces-changed.js';
 import { isRemovingProject, removeProjectByUser, removeWorkspaceByUser } from './remove-project.js';
 import { renameProjectByUser } from './rename.js';
@@ -252,11 +251,6 @@ export async function createWorkspaceFromPlan(
   }
 
   const origin = plan.origin ?? plan.held?.origin;
-  const copiedEnvFiles = await copyEnvFiles({
-    repoRoot: plan.sourceRepoRoot,
-    workspacePath: plan.workspacePath,
-    ...(origin === 'copied' ? { untracked: 'all' as const } : {}),
-  });
 
   const workspace: WorkspaceCreated = {
     workspacePath: plan.workspacePath,
@@ -268,7 +262,7 @@ export async function createWorkspaceFromPlan(
     sourceRepoRoot: plan.sourceRepoRoot,
     repoIdentity: plan.repoIdentity,
     ...(origin === undefined ? {} : { origin }),
-    copiedEnvFiles,
+    copiedEnvFiles: [],
   };
 
   return { ok: true, workspace };

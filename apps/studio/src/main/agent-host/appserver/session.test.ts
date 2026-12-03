@@ -2661,8 +2661,8 @@ describe('every abandoned codex request writes a terminal outcome (ONL-2190)', (
 describe('the permission mode codex publishes (ONL-2190)', () => {
   test('accepts the one posture it enforces and refuses every other', async () => {
     const { session } = await openedSession();
-    expect(await session.setPermissionMode('danger-full-access')).toBe(true);
-    for (const mode of ['default', 'acceptEdits', 'auto', 'plan', 'read-only', 'workspace-write'] as const) {
+    expect(await session.setPermissionMode('workspace-write')).toBe(true);
+    for (const mode of ['default', 'acceptEdits', 'auto', 'plan', 'read-only', 'danger-full-access'] as const) {
       expect(await session.setPermissionMode(mode)).toBe(false);
     }
   });

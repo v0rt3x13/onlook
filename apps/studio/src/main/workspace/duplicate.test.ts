@@ -69,6 +69,9 @@ describe('Make a copy disk snapshot (ONL-2515)', () => {
     chmodSync(join(source, 'script.sh'), 0o755);
     rmSync(join(source, 'deleted.txt'));
     writeFileSync(join(source, '.env.local'), 'FIXTURE_SECRET=local\n');
+    writeFileSync(join(source, '.env.staged'), 'FIXTURE_SECRET=staged\n');
+    sh(source, ['add', '.env.staged']);
+    writeFileSync(join(source, '.env'), 'FIXTURE_SECRET=untracked\n');
     const head = sh(source, ['rev-parse', 'HEAD']);
     const branch = sh(source, ['branch', '--show-current']);
     const indexPath = sh(source, ['rev-parse', '--git-path', 'index']);
@@ -100,6 +103,8 @@ describe('Make a copy disk snapshot (ONL-2515)', () => {
     expect(statSync(join(destination, 'script.sh')).mode & 0o111).not.toBe(0);
     expect(existsSync(join(destination, 'deleted.txt'))).toBe(false);
     expect(existsSync(join(destination, '.env.local'))).toBe(false);
+    expect(existsSync(join(destination, '.env.staged'))).toBe(false);
+    expect(existsSync(join(destination, '.env'))).toBe(false);
     expect(sh(destination, ['rev-parse', 'HEAD'])).toBe(head);
     expect(sh(destination, ['branch', '--show-current'])).toBe('fixture/copy');
     expect(sh(destination, ['diff', '--cached', '--name-only'])).toBe('');
@@ -305,8 +310,8 @@ describe('Make a copy creation lifecycle (ONL-2515)', () => {
     expect(knownProject(copy.workspacePath)?.archivedAt).toBeUndefined();
     expect(listWorkspaces()[0]?.archived).toBe(false);
     expect(recorder.calls).toEqual(['snapshot', 'fabricate', 'register', 'session']);
-    expect(copy.copiedEnvFiles).toEqual(['.env.local']);
-    expect(readFileSync(join(copy.workspacePath, '.env.local'), 'utf8')).toBe('FIXTURE_ONLY=copy-me\n');
+    expect(copy.copiedEnvFiles).toEqual([]);
+    expect(existsSync(join(copy.workspacePath, '.env.local'))).toBe(false);
     expect(existsSync(join(copy.workspacePath, 'node_modules'))).toBe(false);
     const docId = knownCanvasDocId(copy.workspacePath);
     if (docId === undefined) throw new Error('expected copy document');

@@ -126,13 +126,9 @@ interface ThreadResponse {
   reasoningEffort?: string;
 }
 
-const APPSERVER_SANDBOX: PermissionMode = 'danger-full-access';
+const APPSERVER_SANDBOX: PermissionMode = 'workspace-write';
 
-/**
- * One entry, so the composer's control renders disabled rather than offering a choice codex
- * cannot keep. Widening this waits on a sandbox that escalates to an approval instead of
- * failing the command outright, which `workspace-write` does not do at 0.156.1 (ONL-2190).
- */
+// The project runner owns dev servers. Agent commands stay in the workspace by default.
 const APPSERVER_PERMISSION_MODES: readonly PermissionMode[] = [APPSERVER_SANDBOX];
 
 interface WireModel {
@@ -928,7 +924,11 @@ export class AppServerSession implements AgentBackend {
       [`projects.${JSON.stringify(wsl?.linuxPath ?? this.cwd)}.trust_level`]: '"untrusted"',
       // Default mode gates `request_user_input` at call time behind this flag (ONL-2215).
       'features.default_mode_request_user_input': 'true',
+      'shell_environment_policy.inherit': '"core"',
     };
+    if (process.platform === 'win32' && wsl === undefined) {
+      config['windows.sandbox'] = '"unelevated"';
+    }
     if (this.opts.reasoningSummary !== undefined) {
       config['model_reasoning_summary'] = this.opts.reasoningSummary;
     }
@@ -1376,8 +1376,7 @@ export class AppServerSession implements AgentBackend {
       const started = (await this.transport.request('turn/start', {
         threadId: this.threadId,
         input,
-        // Without this the turn inherits a restricted policy and an agent-started dev server dies on EPERM (ONL-2069).
-        sandboxPolicy: { type: 'dangerFullAccess' },
+        sandboxPolicy: { type: 'workspaceWrite', networkAccess: false },
         // Sent every turn and omitted when unset: a null clears the thread's resolved value (ONL-2071).
         ...(this.model === undefined ? {} : { model: this.model }),
         ...(this.effort === undefined ? {} : { effort: this.effort }),

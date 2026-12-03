@@ -13,7 +13,7 @@ import { canvasSnapshotFor } from '../canvas/index.js';
 import { knownCanvasDocId, rebindCanvasDoc, forgetCanvasDoc } from '../canvas/registry.js';
 import { clearWorkspaceImages, settlePending } from '../images/store.js';
 import { entryForFolder, serverBookEntries } from '../server/book.js';
-import { copyEnvFiles } from './env-files.js';
+import { isEnvFile } from './env-files.js';
 import { addWorktree, branchExists, captureDiskSnapshot, git, materializeDiskSnapshot, removeWorktree, type DiskSnapshot } from './git.js';
 import type { ReadyWorkspacePlan } from './index.js';
 import { nextCopyName } from './naming.js';
@@ -82,12 +82,11 @@ export async function fabricateDuplicate(plan: ReadyWorkspacePlan): Promise<Work
   if (cut === undefined || (cut.snapshot === undefined && cut.history !== 'none') || cut.doc === undefined) throw new Error(t('projects.copy.error.snapshotUnavailable'));
   try {
     if (existsSync(plan.workspacePath)) throw new Error(t('projects.copy.error.folderExists'));
-    let copiedEnvFiles: string[] = [];
     if (cut.history === 'none') {
       await mkdir(plan.workspacePath);
       cut.ownsWorktree = true;
       await cp(cut.source.workspacePath, plan.workspacePath, { recursive: true, force: false, errorOnExist: false, verbatimSymlinks: true,
-        filter: (path) => !['.git', 'node_modules'].includes(basename(path)) });
+        filter: (path) => !['.git', 'node_modules'].includes(basename(path)) && !isEnvFile(basename(path)) });
     } else {
       if (await branchExists(cut.source.sourceRepoRoot, plan.branchName)) throw new Error(t('projects.copy.error.branchExists'));
       if (!existsSync(join(cut.source.sourceRepoRoot, '.git'))) throw new Error(t('projects.copy.error.repositoryUnavailable'));
@@ -97,7 +96,6 @@ export async function fabricateDuplicate(plan: ReadyWorkspacePlan): Promise<Work
       const added = await addWorktree({ root: cut.source.sourceRepoRoot, worktreePath: plan.workspacePath, branch: plan.branchName, startPoint: snapshot.head });
       if (!added.ok) throw new Error(added.err);
       await materializeDiskSnapshot(plan.workspacePath, snapshot);
-      copiedEnvFiles = await copyEnvFiles({ repoRoot: cut.source.workspacePath, workspacePath: plan.workspacePath, untracked: 'all' });
     }
     const { doc, pageIds } = await cloneCanvasDocument(cut.doc, cut.docId, plan.workspacePath, cut.sourcePort);
     cut.imageIds = Object.values(doc.nodes).flatMap((node) => node.kind === 'image' ? [node.content.imageId] : []);
@@ -116,7 +114,7 @@ export async function fabricateDuplicate(plan: ReadyWorkspacePlan): Promise<Work
         workspacePath: plan.workspacePath, workspaceName: plan.workspaceName, branchName: plan.branchName,
         baseBranch: cut.source.baseBranch, sourceRepoName: cut.source.sourceRepoName,
         sourcePath: cut.source.sourcePath, sourceRepoRoot: cut.source.sourceRepoRoot,
-        repoIdentity: cut.source.repoIdentity, copiedEnvFiles, origin: 'duplicate',
+        repoIdentity: cut.source.repoIdentity, copiedEnvFiles: [], origin: 'duplicate',
         ...(cut.history === undefined ? {} : { history: cut.history }),
         ...(heldOrigin === undefined ? {} : { heldOrigin }),
         displayName: cut.name, displayNameSource: 'provisional',

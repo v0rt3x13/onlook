@@ -250,11 +250,10 @@ describe('the copy — the user folder untouched, the secrets out of history', (
     expect(tracked).not.toContain('.gitignore');
     expect(existsSync(join(source, '.gitignore'))).toBe(false);
 
-    expect(readFileSync(join(source, '.env'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
+    expect(existsSync(join(source, '.env'))).toBe(false);
     expect(sh(source, ['status', '--porcelain'])).toBe('');
-    expect(sh(source, ['status', '--porcelain', '--ignored']).split('\n')).toContain('!! .env');
-    expect(readFileSync(join(worktree, '.env'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
-    expect(created.workspace.copiedEnvFiles).toEqual(['.env']);
+    expect(existsSync(join(worktree, '.env'))).toBe(false);
+    expect(created.workspace.copiedEnvFiles).toEqual([]);
     expect(existsSync(join(worktree, 'credentials.json'))).toBe(false);
     expect(existsSync(join(worktree, 'node_modules'))).toBe(false);
     expect(sh(worktree, ['status', '--porcelain'])).toBe('');
@@ -284,11 +283,11 @@ describe('the copy — the user folder untouched, the secrets out of history', (
     const tracked = committed(source);
     expect(tracked).toContain('.gitignore');
     for (const secret of SECRET_SHAPED) expect(tracked).not.toContain(secret);
-    expect(readFileSync(join(worktree, '.env'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
+    expect(existsSync(join(worktree, '.env'))).toBe(false);
     expect(sh(worktree, ['status', '--porcelain'])).toBe('');
   });
 
-  it('a user .gitignore that un-ignores .env still keeps it out of the first commit, and it still crosses into the worktree', async () => {
+  it('a user .gitignore that un-ignores .env cannot copy it', async () => {
     useOwnWorkspaceRoot('gitignore-negation');
     const gitignore = 'dist\n!.env\n';
     const folder = makeCopySourceDir({ name: 'gitignore-negation', gitignore });
@@ -302,14 +301,14 @@ describe('the copy — the user folder untouched, the secrets out of history', (
     expect(tracked).toContain('.gitignore');
     expect(tracked).toContain('src/index.js');
     for (const secret of SECRET_SHAPED) expect(tracked).not.toContain(secret);
-    expect(sh(source, ['status', '--porcelain']).split('\n')).toContain('?? .env');
-    expect(readFileSync(join(source, '.env'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
-    expect(readFileSync(join(worktree, '.env'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
-    expect(created.workspace.copiedEnvFiles).toEqual(['.env']);
+    expect(sh(source, ['status', '--porcelain'])).toBe('');
+    expect(existsSync(join(source, '.env'))).toBe(false);
+    expect(existsSync(join(worktree, '.env'))).toBe(false);
+    expect(created.workspace.copiedEnvFiles).toEqual([]);
     expect(readFileSync(join(worktree, '.gitignore'), 'utf8')).toBe(gitignore);
   });
 
-  it('a whitelist .gitignore that re-admits a certificate still keeps it out of the first commit', async () => {
+  it('a whitelist .gitignore that re-admits a certificate cannot copy it', async () => {
     useOwnWorkspaceRoot('gitignore-whitelist');
     const gitignore = '/*\n!/.gitignore\n!/package.json\n!/src\n!/certs/\n!/certs/dev.pem\n';
     const folder = makeCopySourceDir({ name: 'gitignore-whitelist', gitignore });
@@ -322,8 +321,8 @@ describe('the copy — the user folder untouched, the secrets out of history', (
     const tracked = committed(source);
     expect(tracked).toEqual(expect.arrayContaining(['.gitignore', 'package.json', 'src/index.js']));
     expect(tracked).not.toContain('certs/dev.pem');
-    expect(sh(source, ['status', '--porcelain']).split('\n')).toContain('?? certs/');
-    expect(existsSync(join(source, 'certs', 'dev.pem'))).toBe(true);
+    expect(sh(source, ['status', '--porcelain'])).toBe('');
+    expect(existsSync(join(source, 'certs', 'dev.pem'))).toBe(false);
     expect(existsSync(join(worktree, 'certs', 'dev.pem'))).toBe(false);
     expect(readFileSync(join(worktree, '.gitignore'), 'utf8')).toBe(gitignore);
   });
@@ -347,7 +346,7 @@ describe('the copy — the user folder untouched, the secrets out of history', (
     expect(sh(source, ['ls-files', '-s', 'src/index.js']).startsWith('100755')).toBe(true);
   });
 
-  it('keeps a private directory private even when its ignored secret file is readable by everyone', async () => {
+  it('keeps a private directory private and skips its secret file', async () => {
     const root = useOwnWorkspaceRoot('private-directory');
     const folder = makeDirWithFiles({
       name: 'private-directory',
@@ -371,10 +370,9 @@ describe('the copy — the user folder untouched, the secrets out of history', (
       const mode = lstatSync(copiedPrivateDir).mode;
       expect(mode & 0o077).toBe(0);
       expect(mode & 0o700).toBe(0o700);
-      expect(lstatSync(join(copiedPrivateDir, 'credentials.json')).mode & 0o777).toBe(0o644);
-      expect(readFileSync(join(copiedPrivateDir, 'credentials.json'), 'utf8')).toBe(FIXTURE_SECRET_LINE);
+      expect(existsSync(join(copiedPrivateDir, 'credentials.json'))).toBe(false);
       expect(committed(bucket.source)).toEqual(['private/notes.txt', 'src/index.js']);
-      expect(sh(bucket.source, ['status', '--porcelain', '--ignored']).split('\n')).toContain('!! private/credentials.json');
+      expect(sh(bucket.source, ['status', '--porcelain'])).toBe('');
       expect(hashTree(folder)).toBe(before);
     } finally {
       await rollbackCopied(plan);
