@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises';
 import { checkHealth, resolveCodex } from '../agent-host/appserver/resolve.js';
 import { AppServerTransport } from '../agent-host/appserver/transport.js';
 import { userEnv } from '../env/shell-env.js';
@@ -28,6 +29,7 @@ export async function startChatGptLogin(options: {
   const resolved = resolveCodex(options.root);
   const health = checkHealth(resolved, options.root);
   if (!health.ok || resolved === null) throw new Error(health.problems.join('; '));
+  if (options.codexHome !== undefined) await mkdir(options.codexHome, { recursive: true });
 
   let settle: (outcome: LoginOutcome) => void = () => undefined;
   const completed = new Promise<LoginOutcome>((resolve) => (settle = resolve));

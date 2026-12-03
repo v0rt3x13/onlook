@@ -92,6 +92,7 @@ export type SessionTransport = Pick<
 export interface AppServerSessionOptions {
   readonly cwd: string;
   readonly codexRoot: string;
+  readonly codexHome?: string;
   readonly captureRoot: string;
   readonly onEvent: (event: StudioEvent) => void;
   readonly onState: (state: BackendState) => void;
@@ -1052,8 +1053,11 @@ export class AppServerSession implements AgentBackend {
         this.opts.onExited?.();
       },
     };
-    // No `codexHome`: a scratch one strips the user's auth, config.toml, MCP servers and skills.
-    const spawn = async (): Promise<SpawnOptions> => ({ bin: resolved.bin, cwd: this.cwd, config, env: await userEnv() });
+    const codexHome = this.opts.codexHome;
+    const spawn = async (): Promise<SpawnOptions> => ({
+      bin: resolved.bin, cwd: this.cwd, config, env: await userEnv(),
+      ...(codexHome === undefined ? {} : { codexHome }),
+    });
     this.transport =
       this.opts.connect === undefined
         ? new AppServerTransport(await spawn(), handlers)

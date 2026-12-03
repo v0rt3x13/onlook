@@ -1,6 +1,7 @@
 import type { HarnessId } from '@studio/events';
 import { t } from '@studio/i18n';
 import { codexInstallRoot } from '../../codex/paths.js';
+import { nativeChatGptProfile } from '../../codex/chatgpt-profile.js';
 import { prepareCodexForSession } from '../../codex/index.js';
 import { log } from '../../log/index.js';
 import { resolvedHarness } from '../../settings/resolve.js';
@@ -31,6 +32,7 @@ export function createAppServerSession(
 ): AgentBackend {
   const root = codexRoot();
   const wsl = wslProject(options.cwd);
+  const codexHome = wsl === undefined && devSwitches.codexRoot === undefined ? nativeChatGptProfile() : undefined;
   const problem = wsl !== undefined || devSwitches.codexRoot === undefined ? undefined : setupProblem(root);
   logger.info('preparing codex');
 
@@ -38,6 +40,7 @@ export function createAppServerSession(
     ...options,
     codexRoot: root ?? '',
     captureRoot: stateRoot(),
+    ...(codexHome === undefined ? {} : { codexHome }),
     ...(wsl === undefined ? { prepare: prepareCodexForSession } : {}),
     ...(problem === undefined ? {} : { setupProblem: problem }),
     // Without this, reasoning items arrive with empty summary and content.

@@ -40,6 +40,7 @@ import { registerIpcHandlers } from './ipc.js';
 import { installApplicationMenu } from './menu/index.js';
 import { registerLocationHandlers } from './location/index.js';
 import { cancelCodexSetupForQuit, checkCodexSetup, registerCodexHost } from './codex/index.js';
+import { nativeChatGptProfile } from './codex/chatgpt-profile.js';
 import { codexAcquisitionFixture } from './codex/acquisition-fixture.js';
 import { registerOnboardingHandlers } from './onboarding/index.js';
 import { registerAppCommandHandlers } from './app-commands/index.js';
@@ -464,8 +465,10 @@ void app.whenReady().then(() => {
   });
   registerUpdaterHandlers();
   const codexAcquire = codexAcquisitionFixture();
+  const codexProfile = nativeChatGptProfile();
   registerCodexHost({
     onState: (state) => noteCodexSetupChanged(state.status),
+    ...(codexProfile === undefined ? {} : { codexProfile }),
     ...(codexAcquire === undefined ? {} : { acquire: codexAcquire }),
   });
   pinClaudeConfigDirForHost();

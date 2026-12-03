@@ -81,6 +81,7 @@ function pinnedSetup(): CodexSetupState | undefined {
 
 export interface CodexHostOptions {
   onState?: (state: CodexSetupState) => void;
+  codexProfile?: string;
   startLogin?: typeof startChatGptLogin;
   openExternal?: (url: string) => Promise<void>;
   openInBrowser?: (browserId: string, url: string) => Promise<void>;
@@ -289,7 +290,8 @@ class CodexHost {
   private async runValidation(root: string, run: CodexRun, origin: 'login' | 'acquisition'): Promise<void> {
     if (!this.model.publishes(run)) return;
     try {
-      const result = await (this.options.validate ?? validateCodex)({ root });
+      const { codexProfile } = this.options;
+      const result = await (this.options.validate ?? validateCodex)({ root, ...(codexProfile === undefined ? {} : { codexHome: codexProfile }) });
       if (!this.model.isCurrent(run)) return;
       // Read after the wait and before the verdict settles the run: a tap on Set up in between adopted this operation.
       const announces = origin === 'login' || this.model.isExplicit(run);
@@ -322,14 +324,15 @@ class CodexHost {
     }
   }
 
-  /** Rewrites the user's real `~/.codex/auth.json` from scratch, keys included; no backup is taken and the `signed-out` copy says so (ONL-2102). */
+  /** Sign-in replaces the account in the profile used for validation and project sessions. */
   private async runSignIn(owner: LoginOwner, browserId?: string): Promise<void> {
     if (!this.model.ownsLogin(owner.login)) return;
     try {
       if (this.acquisition !== undefined) await this.acquisition.promise;
       if (!this.model.ownsLogin(owner.login)) return;
       const root = codexInstallRoot();
-      const handle = await (this.options.startLogin ?? startChatGptLogin)({ root });
+      const { codexProfile } = this.options;
+      const handle = await (this.options.startLogin ?? startChatGptLogin)({ root, ...(codexProfile === undefined ? {} : { codexHome: codexProfile }) });
       void handle.completed.catch(() => undefined);
       if (!this.model.ownsLogin(owner.login)) {
         await handle.cancel();
