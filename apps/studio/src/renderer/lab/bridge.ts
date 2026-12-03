@@ -140,6 +140,7 @@ let storedImageSeq = 0;
 const answers: Omit<StudioBridge, Inert> & Partial<Pick<StudioBridge, Inert>> = {
   githubStars: async () => null,
   githubImport: async () => ({ enabled: false, connection: { status: 'disconnected' }, repositories: [], branches: [], phase: 'idle', progress: 0 }),
+  labImport: async () => ({ kind: 'account', projects: null, previewInstalled: false }),
   appInfo: async () => ({
     version: '0.0.0-lab',
     commit: 'lab',

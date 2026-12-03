@@ -25,10 +25,13 @@ const sdkRequire = createRequire(createRequire(join(app, 'package.json')).resolv
 sdkRequire.resolve('@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe');
 const scratch = mkdtempSync(join(tmpdir(), 'onlook-win-cut-'));
 const config = join(scratch, 'windows.json');
+// The Smartofood workstation build stages its licensed SDK and Lab demo fixtures here.
+const labPreview = join(app, 'build', 'lab-preview');
 writeFileSync(config, JSON.stringify({
   extends: join(app, officialBuild ? 'electron-builder.official.yml' : 'electron-builder.yml'),
   forceCodeSigning: signing.forceCodeSigning,
   win: signing.win,
+  ...(!officialBuild && existsSync(labPreview) ? { extraResources: [{ from: labPreview, to: 'lab-preview' }] } : {}),
 }));
 
 function run(argv: string[]): void {

@@ -2,7 +2,7 @@ import { afterEach, expect, jest, test } from 'bun:test';
 import { takeComplaints } from '../testing/dom.js';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import type { GithubConnection, GithubImportCommand, GithubImportState } from '@studio/events';
+import type { GithubConnection, GithubImportCommand, GithubImportState, LabImportCommand, LabSource } from '@studio/events';
 import { seedCapabilities } from '../capabilities.js';
 import { seedFlags } from '../flags/store.js';
 import { t } from '@studio/i18n';
@@ -78,6 +78,44 @@ test('the repository choice opens a modal and focus moves in once preparation en
   const connect = dialog()!.querySelector<HTMLButtonElement>('[data-testid="github-import-connect"] button');
   expect(connect?.disabled).toBe(false);
   expect(document.activeElement).toBe(connect);
+});
+
+test('a Lab template opens the selected release and demo in the normal workspace flow', async () => {
+  const source: LabSource = {
+    id: 'tpl-ee3f3810-b1ee-4484-9ce2-aea8f1acdb46', name: 'Standard Storefront',
+    kind: 'template', ownerProjectId: 100012, latestRelease: { version: '1.0.25' },
+  };
+  const imported = jest.fn();
+  const opened = jest.fn();
+  await mount({
+    labImport: async (command: LabImportCommand) => {
+      if (command.kind === 'list') return { kind: 'page', page: { projects: [source] } };
+      if (command.kind === 'import') {
+        imported(command);
+        return { kind: 'workspace', path: '/lab/storefront-standard' };
+      }
+      return { kind: 'account', projects: [{ projectId: 100012 }], previewInstalled: true };
+    },
+  });
+  await act(async () => { root!.render(<AddCodebase entryPoint="projects" onFolder={() => {}} onOpen={opened} />); });
+  await act(async () => { document.querySelector<HTMLElement>('[data-testid="codebase-from-lab"]')!.click(); });
+  const lab = document.querySelector('[data-testid="lab-import-dialog"]')!;
+  const button = (label: string): HTMLButtonElement => [...lab.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
+  await act(async () => { button(source.name).click(); });
+  await act(async () => {
+    const demo = [...lab.querySelectorAll('select')].find((item) => item.value === 'cafe')!;
+    demo.value = 'restaurant';
+    demo.dispatchEvent(new Event('change', { bubbles: true }));
+    const field = lab.querySelector<HTMLInputElement>('input[placeholder="Current source"]')!;
+    field.focus();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '1.0.24');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: '4', bubbles: true }));
+  });
+  await act(async () => { button(t('lab.open')).click(); });
+  expect(imported).toHaveBeenCalledWith({ kind: 'import', projectId: 100012, scope: 'mine', source, demo: 'restaurant', version: '1.0.24' });
+  expect(opened).toHaveBeenCalledWith('/lab/storefront-standard', false);
 });
 
 test('Settings shows Checking without Connect GitHub until the first answer arrives', async () => {

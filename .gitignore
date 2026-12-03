@@ -46,6 +46,7 @@ apps/studio/.runtime-views/
 # jpgs) — shipped inside the app so the DMG window's background alias can
 # point into the bundle instead of at a stray root file (ONL-1947).
 apps/studio/build/dmg-background.tiff
+apps/studio/build/lab-preview/
 
 # astryx theme build without --out drops its output beside the source; the canonical artifact lives in src/renderer/src/theme/
 apps/studio/src/theme/studio.css

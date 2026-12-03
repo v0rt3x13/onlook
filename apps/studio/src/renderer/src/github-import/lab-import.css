@@ -1,0 +1,53 @@
+.lab-import {
+  display: grid;
+  gap: var(--spacing-4);
+}
+.lab-import :is(h2, p) {
+  margin: 0;
+}
+.lab-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--spacing-3);
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.lab-fields label, .lab-version {
+  display: grid;
+  gap: var(--spacing-1);
+}
+.lab-search, .lab-footer {
+  display: flex;
+  gap: var(--spacing-2);
+}
+.lab-search input {
+  min-width: 0;
+  flex: 1;
+}
+.lab-import :is(select, input, .lab-results > button) {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-md);
+  padding: var(--spacing-2);
+  font: inherit;
+}
+.lab-import option {
+  color-scheme: dark;
+}
+.lab-results {
+  display: grid;
+  gap: var(--spacing-1);
+  max-height: 230px;
+  overflow: auto;
+}
+.lab-results > button {
+  text-align: start;
+}
+.lab-results > button[aria-pressed='true'] {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.lab-footer {
+  justify-content: flex-end;
+}

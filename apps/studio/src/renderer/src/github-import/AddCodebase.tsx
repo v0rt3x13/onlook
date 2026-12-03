@@ -15,6 +15,7 @@ import { t } from '@studio/i18n';
 import { MENU_PANEL } from '../menu/surface.js';
 import { SIDEBAR_ROW_HEIGHT } from '../projects/SidebarRow.js';
 import { FLOW_BOX, GITHUB_FLOW_HEIGHT, GITHUB_FLOW_WIDTH, GithubImportFlow } from './GithubImport.js';
+import { LabImport } from './LabImport.js';
 import { cloningNow, dismissGithub, prepareGithub, useGithubImport } from './store.js';
 
 export interface AddCodebaseProps {
@@ -48,6 +49,7 @@ export function AddCodebase({ entryPoint, onFolder, onOpen, isPrimary = true, is
   /* Cancel clone is the way out while one runs, so Escape and the backdrop stop closing the modal (ONL-3182). */
   const isCloning = useGithubImport(cloningNow);
   const [githubPhase, setGithubPhase] = useState<'closed' | 'preparing' | 'open'>('closed');
+  const [labOpen, setLabOpen] = useState(false);
   const isGithubOpen = githubPhase !== 'closed';
   const focusRequest = useRef(0);
   const trigger = useRef<HTMLElement | null>(null);
@@ -104,6 +106,8 @@ export function AddCodebase({ entryPoint, onFolder, onOpen, isPrimary = true, is
       <Item className="composer-menu-item" label={t('codebase.folder')} startContent={<Icon icon={FolderIcon} size="sm" color="inherit" />} onClick={chooseFolder} data-testid="codebase-from-folder" />
       {githubEnabled && <Item className="composer-menu-item" label={t('codebase.github')} startContent={<Icon icon={GithubIcon} size="sm" color="inherit" />}
         onClick={chooseGithub} data-testid="codebase-from-github" />}
+      {onOpen && <Item className="composer-menu-item" label="Smartofood Lab" startContent={<Icon icon={FolderAddIcon} size="sm" color="inherit" />}
+        onClick={() => { popover.hide(); setLabOpen(true); }} data-testid="codebase-from-lab" />}
     </VStack>, { placement: 'below', alignment: 'center' })}
     <Dialog isOpen={isGithubOpen && githubEnabled} purpose={isCloning ? 'required' : 'info'} padding={0} width={GITHUB_FLOW_WIDTH} maxHeight={GITHUB_FLOW_HEIGHT}
       style={{ height: GITHUB_FLOW_HEIGHT }} aria-label={t('github.import')} data-testid="add-codebase-dialog"
@@ -115,5 +119,7 @@ export function AddCodebase({ entryPoint, onFolder, onOpen, isPrimary = true, is
           onOpen={(path, existing) => { closeGithub(); onOpen?.(path, existing); }} />
       </div>}
     </Dialog>
+    {labOpen && <LabImport onClose={() => { setLabOpen(false); pressed()?.focus(); }}
+      onOpen={(path) => { setLabOpen(false); onOpen?.(path, false); }} />}
   </>;
 }

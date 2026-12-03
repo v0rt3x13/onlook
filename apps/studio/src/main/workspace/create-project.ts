@@ -4,10 +4,12 @@ import { log } from '../log/index.js';
 import { creationDiagnosis } from './machine.js';
 import { creationRegistered } from '../github-import/telemetry.js';
 import { projectSetupService } from '../project-setup/service.js';
+import { labProjectSetup } from '../lab/workspace.js';
+import { stateRoot } from '../state/root.js';
 import type { ProjectSetupResult } from '@studio/events';
 import { canonicalPath } from '../lib/canonical-path.js';
 import { observeCreationRunning } from './creation-probe.js';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { creationWorkspace } from '@studio/events';
 import type { WebContents } from 'electron';
 import {
@@ -627,6 +629,11 @@ export function appProjectCreateDeps(
     rollback: (plan) => plan.origin === 'duplicate' ? rollbackDuplicate(plan) : rollbackFromPlan(plan),
     register: (workspace) => {
       rememberProject(workspace);
+      const lab = labProjectSetup(join(stateRoot(), 'lab-imports'), workspace.sourcePath);
+      if (lab) {
+        const setup = projectSetupService();
+        if (!setup.read(workspace.workspacePath).saved) setup.save(workspace.workspacePath, lab, null);
+      }
       if (workspaceOrigin(workspace) === 'copied') completeCopiedRegistration(workspace);
       if (workspaceOrigin(workspace) === 'duplicate') completeDuplicateRegistration(workspace.workspacePath);
       sendToRenderer(owner, IPC_EMIT.workspaceCreated, workspace);
