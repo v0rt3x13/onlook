@@ -3,6 +3,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import type { LabDemo, LabKind, ProjectSetupDefinition } from '@studio/events';
 import { runGit, worktreeGitConfig } from '../env/git.js';
+import { initializeRepository } from '../workspace/git.js';
 import type { LabProjectFiles } from './api.js';
 
 const LEGACY_SDK = 'smartofood-storefront-sdk-0.2.0-legacy.137.tgz';
@@ -214,8 +215,10 @@ export async function makeLabWorkspace(options: {
       }, null, 2) + '\n'),
     ]);
     const config = [...worktreeGitConfig(path), 'init.templateDir=', 'commit.gpgSign=false', 'user.name=Smartofood Lab', 'user.email=lab@localhost'];
-    for (const args of [['init'], ['add', '--all'], ['commit', '-m', 'Import Smartofood Lab source']]) {
-      if (!(await runGit(path, args, { config, timeoutMs: 30_000 })).ok) throw new Error('Could not initialize the Lab workspace');
+    const run = (cwd: string, args: string[]) => runGit(cwd, args, { config, timeoutMs: 30_000 });
+    if (!(await initializeRepository(path, run)).ok) throw new Error('Could not initialize the Lab workspace');
+    for (const args of [['add', '--all'], ['commit', '-m', 'Import Smartofood Lab source']]) {
+      if (!(await run(path, args)).ok) throw new Error('Could not initialize the Lab workspace');
     }
     return path;
   } catch (error) {
